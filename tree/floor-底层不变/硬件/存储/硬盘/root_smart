@@ -1,0 +1,241 @@
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.38-gentoo-dist] (local build)
+Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Model Family:     Kingston SSDNow UV400/500
+Device Model:     KINGSTON SUV400S37240G
+Serial Number:    50026B7769029DC5
+LU WWN Device Id: 0 550380 440010000
+Firmware Version: 0C3J96R9
+User Capacity:    240,057,409,536 bytes [240 GB]
+Sector Sizes:     512 bytes logical, 4096 bytes physical
+Rotation Rate:    Solid State Device
+Form Factor:      M.2
+TRIM Command:     Available, deterministic
+Device is:        In smartctl database 7.5/5706
+ATA Version is:   ACS-4, ATA8-ACS T13/1699-D revision 6
+SATA Version is:  SATA 3.1, 6.0 Gb/s (current: 6.0 Gb/s)
+Local Time is:    Sat Oct 24 23:35:08 2026 CST
+SMART support is: Available - device has SMART capability.
+SMART support is: Enabled
+
+=== START OF READ SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+
+General SMART Values:
+Offline data collection status:  (0x00) Offline data collection activity
+                                        was never started.
+                                        Auto Offline Data Collection: Disabled.
+Self-test execution status:      (   0) The previous self-test routine completed
+                                        without error or no self-test has ever 
+                                        been run.
+Total time to complete Offline 
+data collection:                (    5) seconds.
+Offline data collection
+capabilities:                    (0x71) SMART execute Offline immediate.
+                                        No Auto Offline data collection support.
+                                        Suspend Offline collection upon new
+                                        command.
+                                        No Offline surface scan supported.
+                                        Self-test supported.
+                                        Conveyance Self-test supported.
+                                        Selective Self-test supported.
+SMART capabilities:            (0x0003) Saves SMART data before entering
+                                        power-saving mode.
+                                        Supports SMART auto save timer.
+Error logging capability:        (0x01) Error logging supported.
+                                        General Purpose Logging supported.
+Short self-test routine 
+recommended polling time:        (   2) minutes.
+Extended self-test routine
+recommended polling time:        (   5) minutes.
+Conveyance self-test routine
+recommended polling time:        (   0) minutes.
+SCT capabilities:              (0x003d) SCT Status supported.
+                                        SCT Error Recovery Control supported.
+                                        SCT Feature Control supported.
+                                        SCT Data Table supported.
+
+SMART Attributes Data Structure revision number: 48
+Vendor Specific SMART Attributes with Thresholds:
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  1 Raw_Read_Error_Rate     0x002f   100   100   000    Pre-fail  Always       -       34
+  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       0
+  9 Power_On_Hours          0x0032   100   100   000    Old_age   Always       -       1119
+ 12 Power_Cycle_Count       0x0032   100   100   000    Old_age   Always       -       158
+100 Unknown_Kingston_Attr   0x0032   100   100   000    Old_age   Always       -       1003616
+101 Unknown_Kingston_Attr   0x0032   100   100   000    Old_age   Always       -       314016
+170 Reserved_Block_Count    0x0032   100   100   000    Old_age   Always       -       0
+171 Program_Fail_Count      0x0032   100   100   000    Old_age   Always       -       0
+172 Erase_Fail_Count        0x0032   100   100   000    Old_age   Always       -       0
+174 Unexpect_Power_Loss_Ct  0x0032   100   100   000    Old_age   Always       -       19
+175 Program_Fail_Count_Chip 0x0032   100   100   000    Old_age   Always       -       0
+176 Erase_Fail_Count_Chip   0x0032   100   100   000    Old_age   Always       -       0
+177 Wear_Leveling_Count     0x0032   100   100   000    Old_age   Always       -       295
+178 Used_Rsvd_Blk_Cnt_Chip  0x0002   100   100   000    Old_age   Always       -       0
+180 Unused_Rsvd_Blk_Cnt_Tot 0x0002   100   100   000    Old_age   Always       -       1391
+183 Runtime_Bad_Block       0x0032   099   099   000    Old_age   Always       -       7
+187 Reported_Uncorrect      0x0033   100   100   000    Pre-fail  Always       -       0
+194 Temperature_Celsius     0x0022   024   100   000    Old_age   Always       -       24 (Min/Max 18/47)
+195 Hardware_ECC_Recovered  0x0032   100   100   000    Old_age   Always       -       34
+196 Reallocated_Event_Count 0x0032   100   100   000    Old_age   Always       -       0
+197 Current_Pending_Sector  0x0032   100   100   000    Old_age   Always       -       0
+199 UDMA_CRC_Error_Count    0x0012   100   100   000    Old_age   Always       -       0
+201 Unc_Read_Error_Rate     0x0032   100   100   000    Old_age   Always       -       0
+204 Soft_ECC_Correction     0x0032   100   100   000    Old_age   Always       -       34
+231 SSD_Life_Left           0x0032   099   099   000    Old_age   Always       -       1
+233 Media_Wearout_Indicator 0x0032   100   100   000    Old_age   Always       -       1844
+234 Unknown_Attribute       0x0032   100   100   000    Old_age   Always       -       1585
+241 Host_Writes_GiB         0x0032   100   100   000    Old_age   Always       -       1657
+242 Host_Reads_GiB          0x0032   100   100   000    Old_age   Always       -       1815
+250 Read_Retry_Count        0x0032   100   100   000    Old_age   Always       -       34
+
+SMART Error Log Version: 0
+No Errors Logged
+
+SMART Self-test log structure revision number 0
+Warning: ATA Specification requires self-test log structure revision number = 1
+No self-tests have been logged.  [To run self-tests, use: smartctl -t]
+
+SMART Selective self-test log data structure revision number 0
+Note: revision number not 1 implies that no selective self-test has ever been run
+ SPAN  MIN_LBA  MAX_LBA  CURRENT_TEST_STATUS
+    1        0        0  Not_testing
+    2        0        0  Not_testing
+    3        0        0  Not_testing
+    4        0        0  Not_testing
+    5        0        0  Not_testing
+Selective self-test flags (0x0):
+  After scanning selected spans, do NOT read-scan remainder of disk.
+If Selective self-test is pending on power-up, resume after 0 minute delay.
+
+The above only provides legacy SMART information - try 'smartctl -x' for more
+
+===
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.38-gentoo-dist] (local build)
+Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Model Family:     Hitachi/HGST Travelstar Z5K500
+Device Model:     Hitachi HTS545050A7E380
+Serial Number:    TE85313R0SPM2K
+LU WWN Device Id: 5 000cca 6f8cac5ad
+Firmware Version: GG2OA6C0
+User Capacity:    500,107,862,016 bytes [500 GB]
+Sector Sizes:     512 bytes logical, 4096 bytes physical
+Rotation Rate:    5400 rpm
+Form Factor:      2.5 inches
+Device is:        In smartctl database 7.5/5706
+ATA Version is:   ATA8-ACS T13/1699-D revision 6
+SATA Version is:  SATA 2.6, 3.0 Gb/s
+Local Time is:    Sat Oct 24 23:35:08 2026 CST
+SMART support is: Available - device has SMART capability.
+SMART support is: Enabled
+
+=== START OF READ SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+
+General SMART Values:
+Offline data collection status:  (0x00) Offline data collection activity
+                                        was never started.
+                                        Auto Offline Data Collection: Disabled.
+Self-test execution status:      (   0) The previous self-test routine completed
+                                        without error or no self-test has ever 
+                                        been run.
+Total time to complete Offline 
+data collection:                (   45) seconds.
+Offline data collection
+capabilities:                    (0x5b) SMART execute Offline immediate.
+                                        Auto Offline data collection on/off support.
+                                        Suspend Offline collection upon new
+                                        command.
+                                        Offline surface scan supported.
+                                        Self-test supported.
+                                        No Conveyance Self-test supported.
+                                        Selective Self-test supported.
+SMART capabilities:            (0x0003) Saves SMART data before entering
+                                        power-saving mode.
+                                        Supports SMART auto save timer.
+Error logging capability:        (0x01) Error logging supported.
+                                        General Purpose Logging supported.
+Short self-test routine 
+recommended polling time:        (   2) minutes.
+Extended self-test routine
+recommended polling time:        ( 118) minutes.
+SCT capabilities:              (0x003d) SCT Status supported.
+                                        SCT Error Recovery Control supported.
+                                        SCT Feature Control supported.
+                                        SCT Data Table supported.
+
+SMART Attributes Data Structure revision number: 16
+Vendor Specific SMART Attributes with Thresholds:
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  1 Raw_Read_Error_Rate     0x000b   100   100   062    Pre-fail  Always       -       0
+  2 Throughput_Performance  0x0005   100   100   040    Pre-fail  Offline      -       0
+  3 Spin_Up_Time            0x0007   214   214   033    Pre-fail  Always       -       1
+  4 Start_Stop_Count        0x0012   001   001   000    Old_age   Always       -       206246
+  5 Reallocated_Sector_Ct   0x0033   100   100   005    Pre-fail  Always       -       0
+  7 Seek_Error_Rate         0x000b   100   100   067    Pre-fail  Always       -       0
+  8 Seek_Time_Performance   0x0005   100   100   040    Pre-fail  Offline      -       0
+  9 Power_On_Hours          0x0012   072   072   000    Old_age   Always       -       12636
+ 10 Spin_Retry_Count        0x0013   100   100   060    Pre-fail  Always       -       0
+ 12 Power_Cycle_Count       0x0032   099   099   000    Old_age   Always       -       2020
+191 G-Sense_Error_Rate      0x000a   100   100   000    Old_age   Always       -       0
+192 Power-Off_Retract_Count 0x0032   100   100   000    Old_age   Always       -       65
+193 Load_Cycle_Count        0x0012   001   001   000    Old_age   Always       -       1843417
+194 Temperature_Celsius     0x0002   253   253   000    Old_age   Always       -       22 (Min/Max -5/43)
+196 Reallocated_Event_Count 0x0032   100   100   000    Old_age   Always       -       0
+197 Current_Pending_Sector  0x0022   100   100   000    Old_age   Always       -       0
+198 Offline_Uncorrectable   0x0008   100   100   000    Old_age   Offline      -       0
+199 UDMA_CRC_Error_Count    0x000a   200   200   000    Old_age   Always       -       0
+223 Load_Retry_Count        0x000a   100   100   000    Old_age   Always       -       0
+
+SMART Error Log Version: 1
+ATA Error Count: 1
+        CR = Command Register [HEX]
+        FR = Features Register [HEX]
+        SC = Sector Count Register [HEX]
+        SN = Sector Number Register [HEX]
+        CL = Cylinder Low Register [HEX]
+        CH = Cylinder High Register [HEX]
+        DH = Device/Head Register [HEX]
+        DC = Device Command Register [HEX]
+        ER = Error register [HEX]
+        ST = Status register [HEX]
+Powered_Up_Time is measured from power on, and printed as
+DDd+hh:mm:SS.sss where DD=days, hh=hours, mm=minutes,
+SS=sec, and sss=millisec. It "wraps" after 49.710 days.
+
+Error 1 occurred at disk power-on lifetime: 5922 hours (246 days + 18 hours)
+  When the command that caused the error occurred, the device was active or idle.
+
+  After command completion occurred, registers were:
+  ER ST SC SN CL CH DH
+  -- -- -- -- -- -- --
+  40 51 31 cf c1 f8 0f  Error: UNC at LBA = 0x0ff8c1cf = 267960783
+
+  Commands leading to the command that caused the error were:
+  CR FR SC SN CL CH DH DC   Powered_Up_Time  Command/Feature_Name
+  -- -- -- -- -- -- -- --  ----------------  --------------------
+  60 08 98 90 d1 78 40 00      00:04:24.720  READ FPDMA QUEUED
+  60 08 90 98 d1 78 40 00      00:04:24.720  READ FPDMA QUEUED
+  60 40 88 c0 c1 f8 40 00      00:04:24.718  READ FPDMA QUEUED
+  60 38 80 28 d0 f8 40 00      00:04:24.704  READ FPDMA QUEUED
+  60 10 78 c0 d1 78 40 00      00:04:24.704  READ FPDMA QUEUED
+
+SMART Self-test log structure revision number 1
+No self-tests have been logged.  [To run self-tests, use: smartctl -t]
+
+SMART Selective self-test log data structure revision number 1
+ SPAN  MIN_LBA  MAX_LBA  CURRENT_TEST_STATUS
+    1        0        0  Not_testing
+    2        0        0  Not_testing
+    3        0        0  Not_testing
+    4        0        0  Not_testing
+    5        0        0  Not_testing
+Selective self-test flags (0x0):
+  After scanning selected spans, do NOT read-scan remainder of disk.
+If Selective self-test is pending on power-up, resume after 0 minute delay.
+
+The above only provides legacy SMART information - try 'smartctl -x' for more
+

@@ -1,0 +1,115 @@
+# dmidecode -t slot; echo ===; dmidecode -t connector;
+# dmidecode 3.7
+Getting SMBIOS data from sysfs.
+SMBIOS 3.6.0 present.
+
+Handle 0x0009, DMI type 9, 17 bytes
+System Slot Information
+        Designation: Slot 1
+        Type: PCI Express x1
+        Data Bus Width: 32 bit
+        Current Usage: Available
+        Length: Short
+        ID: 1
+        Characteristics:
+                3.3 V is provided
+                PME signal is supported
+        Bus Address: 0000:00:00.0
+
+Handle 0x000A, DMI type 9, 17 bytes
+System Slot Information
+        Designation: Slot 2
+        Type: PCI Express x1
+        Data Bus Width: 32 bit
+        Current Usage: Available
+        Length: Short
+        ID: 1
+        Characteristics:
+                3.3 V is provided
+                PME signal is supported
+        Bus Address: 0000:00:00.0
+
+Handle 0x000B, DMI type 9, 17 bytes
+System Slot Information
+        Designation: Slot 3
+        Type: PCI Express x1
+        Data Bus Width: 32 bit
+        Current Usage: Available
+        Length: Short
+        ID: 1
+        Characteristics:
+                3.3 V is provided
+                PME signal is supported
+        Bus Address: 0000:00:00.0
+
+Handle 0x000C, DMI type 9, 17 bytes
+System Slot Information
+        Designation: Slot 4
+        Type: PCI Express x1
+        Data Bus Width: 32 bit
+        Current Usage: Available
+        Length: Short
+        ID: 1
+        Characteristics:
+                3.3 V is provided
+                PME signal is supported
+        Bus Address: 0000:00:00.0
+
+Handle 0x000D, DMI type 9, 17 bytes
+System Slot Information
+        Designation: Slot 5
+        Type: PCI Express x1
+        Data Bus Width: 32 bit
+        Current Usage: Available
+        Length: Short
+        ID: 1
+        Characteristics:
+                3.3 V is provided
+                PME signal is supported
+        Bus Address: 0000:00:00.0
+
+===
+# dmidecode 3.7
+Getting SMBIOS data from sysfs.
+SMBIOS 3.6.0 present.
+
+Handle 0x0004, DMI type 8, 9 bytes
+Port Connector Information
+        Internal Reference Designator: Internal Connector 1
+        Internal Connector Type: None
+        External Reference Designator: External Connector 1
+        External Connector Type: None
+        Port Type: None
+
+Handle 0x0005, DMI type 8, 9 bytes
+Port Connector Information
+        Internal Reference Designator: Internal Connector 2
+        Internal Connector Type: None
+        External Reference Designator: External Connector 2
+        External Connector Type: None
+        Port Type: None
+
+Handle 0x0006, DMI type 8, 9 bytes
+Port Connector Information
+        Internal Reference Designator: Internal Connector 3
+        Internal Connector Type: None
+        External Reference Designator: External Connector 3
+        External Connector Type: None
+        Port Type: None
+
+Handle 0x0007, DMI type 8, 9 bytes
+Port Connector Information
+        Internal Reference Designator: Internal Connector 4
+        Internal Connector Type: None
+        External Reference Designator: External Connector 4
+        External Connector Type: None
+        Port Type: None
+
+Handle 0x0008, DMI type 8, 9 bytes
+Port Connector Information
+        Internal Reference Designator: Internal Connector 5
+        Internal Connector Type: None
+        External Reference Designator: External Connector 5
+        External Connector Type: None
+        Port Type: None
+

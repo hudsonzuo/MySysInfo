@@ -1,0 +1,433 @@
+# MySysInfo 详细设计
+
+| 项 | 内容 |
+|---|---|
+| 文档版本 | v1.0 |
+| 编制日期 | 2026-10-29 |
+| 编制依据 | AGENTS.md（2026-10-29 版）、多agent信道.md（v1.1 精简版，仅存总体设计）、本轮裁决记录（见 §0） |
+| 适用范围 | MySysInfo 单机命令行智能体的完整实现设计 |
+| 运行环境 | Python 3.14、ollama 0.32.1（模型 qwen2.5-3B）、Gentoo/Linux |
+| 编制 | opencode 辅助 |
+| 审核 | ______ |
+
+**修订记录**
+
+| 版本 | 日期 | 修订内容 |
+|---|---|---|
+| v1.0 | 2026-10-29 | 初版：架构/三段LLM管线/工具黑名单防线/符合度/会话REPL/多agent协作协议重建 |
+
+---
+
+## 0. 裁决记录（已确认，本文档遵循）
+
+| # | 事项 | 裁决 |
+|---|---|---|
+| A | 多agent信道.md 由 224 行精简至 84 行（仅存 §1 总体设计） | 有意精简；原 §2~§9 协议细节在本文档 §9 重建，并沿用 C1 裁决（/run/agent 不可写则降级 /run/user/\<uid\>/agent） |
+| B | "写权限仅限于保存会话"的技术保障 | 采用 **b) 执行前静态黑名单拦截 + 提示词纪律** 双保险（见 §4.2） |
+| C | 原 C2 裁决（仅域外委托）已从信道文档删除 | 触发策略由本文档重新设计，见 §10：域外必试委托 + `/collab` 手动强制委托 |
+| 1 | 会话命令 `/hitory` | 更正为 `/history` |
+| 2 | `/ttl 60` 单位 | 天（默认 30） |
+| D1 | 写入白域含 input_history/config.json | 已确认（2026-10-29） |
+| D2 | 非叶子/无工具回答符合度 = (路径+自评)÷2 | 已确认（2026-10-29） |
+| D-C | 协作触发 = 域外必试 + /collab 手动强制 | 已确认（2026-10-29） |
+
+---
+
+## 1. 总体架构
+
+### 1.1 目录与模块划分
+
+```
+MySysInfo.agent/
+├── MySysInfo.py              # 入口：CLI/REPL 主循环
+├── mysysinfo/
+│   ├── __init__.py
+│   ├── config.py             # 常量集中（路径/模型/超时/黑名单）
+│   ├── llm.py                # ollama 客户端封装：结构化输出+重试（参考 ollama-python/examples/structured-outputs.py）
+│   ├── treeindex.py          # 信息树索引：加载 tree/，节点/叶子/路径校验
+│   ├── understanding.py      # LLM调用①：提问→tree路径(+路径符合度)+域判定+叶/非叶
+│   ├── planner.py            # LLM调用②：叶子README+环境→工具命令与参数
+│   ├── executor.py           # 命令执行：黑名单拦截、超时、输出截断、能力拓展记录
+│   ├── composer.py           # LLM调用③：工具结果→四段式回复+工具效果分+自评分
+│   ├── session.py            # 会话存储/编号/TTL/查询/加载
+│   ├── repl.py               # readline 交互、斜杠命令解析
+│   └── collab.py             # 多agent协作（Registry/Channel/Client/Server，见 §9）
+├── tree/                     # 知识库（只读，不修改）
+├── AGENTS.md / 多agent信道.md / 详细设计-MySysInfo.md
+```
+
+### 1.2 一次问答数据流
+
+```
+用户提问
+  │
+  ▼
+U: understanding（LLM①）
+  ├─ 域外(unknown) ──► 触发协作委托（§10）──成功：并入结果 / 失败：降级拒答或自答
+  ├─ 非叶子路径（粗粒度）──► 跳过 P/E，composer 直接 LLM 作答（无工具调用）
+  └─ 叶子路径（1~n条，各带路径符合度%）
+        │
+        ▼
+P: planner（LLM②）：逐叶子读 README → 命令列表[{name,args,purpose}]（每轮≤5条）
+        │
+        ▼
+E: executor：which预检（缺失→求助+能力拓展陈述）→ 黑名单拦截 → subprocess执行
+        │
+        ▼
+C: composer（LLM③）：四段式回复 + 工具效果分 + LLM自评分
+        │
+        ▼
+符合度 = (路径符合度 + 工具实现程度 + LLM自评) ÷ 3   （非叶/无工具时见 §5.2）
+        │
+        ▼
+终端输出 + 记录写入当前会话（内存），/save 时落盘
+```
+
+### 1.3 运行环境与依赖
+
+- 依赖：`ollama`（已装，httpx+pydantic）、Python 标准库（readline/json/subprocess/pathlib）。**零新增安装**（纪律3）。
+- 模型：`qwen2.5-3B`（常量 `MODEL`），`OLLAMA_HOST` 默认 localhost:11434。
+- 写入路径白域（对"写权限仅限保存会话"的落地，决策点 D1）：仅 `~/.local/share/mysysinfo/` 之下
+  - `sessions/*.json`（会话存档）
+  - `input_history`（readline 跨进程输入历史，服务于"上下箭头复用输入"；agent 自生成文件）
+  - `config.json`（仅存 `ttl_days` 一项）
+  - `/run/agent/` 或 `/run/user/<uid>/agent/`（协作注册与信道，tmpfs，见 §9）
+
+---
+
+## 2. 信息树索引（treeindex.py）
+
+| 项 | 设计 |
+|---|---|
+| 加载 | 启动时扫描 `tree/` 一次，构建 `{路径串 → 节点}` 索引；`路径串` 如 `net-网络/通达检查` |
+| 叶子判定 | 目录含 `README.md` 即叶子；**中间节点也可作答目标**（非叶子问题，AGENTS 设计要求） |
+| 规模 | 现网 8 个一级节点、127 叶子、实际最大深度 4；代码按最大深度 8 设计，不做硬编码 |
+| 校验 | U 产出的路径必须与索引精确匹配；不匹配时做一次"最长公共前缀"纠偏（如 LLM 漏写二级），纠偏失败该路径作废 |
+| LLM 输入 | 全量叶子路径编号清单 + 全部一级/二级节点名（约 200 行，3B 模型 32k 上下文可容纳） |
+
+---
+
+## 3. LLM 交互设计（三次调用，均结构化输出）
+
+### 3.0 公共机制（llm.py）
+
+- 使用 ollama-python `chat(format=<pydantic Model>)`，语法约束解码保证 JSON 合法；
+- 每次调用最多重试 2 次（校验失败/超时/输出为空）；仍失败 → 降级路径（各模块自定）；
+- 常量：`temperature=0.2`、`timeout=60s`、`num_ctx` 不显式设置（用模型默认）。
+
+### 3.1 U 理解（understanding.py）
+
+- 输入：用户提问 + 树索引清单（§2）
+- 输出（pydantic）：
+
+```python
+class UOut(BaseModel):
+    restated: str                      # 一句话重述用户问题（供四段式第1段）
+    domain: Literal["in", "out"]       # in=系统信息域内
+    paths: list[PathScore]             # 0~n 条，每条：
+    # PathScore: path: str, conformity: int(0~100), leaf: bool
+```
+
+- 降级：重试耗尽 → 关键词匹配节点名（子串命中）；再失败 → `domain="out"`。
+
+### 3.2 P 规划（planner.py）
+
+- 输入：用户提问 + 叶子 README 全文 + 环境提示（"可用 which 预检，工具可能缺失；只读命令"）
+- 输出：
+
+```python
+class POut(BaseModel):
+    commands: list[Tool]   # ≤5；Tool: cmd: str(完整命令行), purpose: str
+```
+
+- 校验：每条 `cmd` 过 executor 黑名单预检（§4.2）；被拦截的条目剔除并在回复"分析与工具调用"段如实陈述。
+
+### 3.3 C 组织（composer.py）
+
+- 输入：U 结果 + P/E 结果（每命令 status + 输出摘要≤2KB）+（协作结果，若有）
+- 输出：
+
+```python
+class COut(BaseModel):
+    analysis: str          # 第2段：简述分析与工具调用过程
+    answer: str            # 第3段：回答正文（纪律2：结论只引用工具实测，记忆仅参考）
+    tool_score: int        # 工具效果分 0~100（LLM 给出）
+    self_score: int        # LLM 自评 0~100
+```
+
+- 四段式由代码拼装（第1段取 `U.restated`，第4段取 §5 计算结果），不依赖 LLM 格式自觉：
+
+```
+【问题】……
+【分析与工具调用】……
+【回答】……
+【符合度】87%（路径85 + 工具90 + 自评86 的均值）
+```
+
+---
+
+## 4. 工具执行与安全（executor.py）
+
+### 4.1 执行规格
+
+| 项 | 值 |
+|---|---|
+| 方式 | `subprocess.run(cmd, shell=True, capture_output=True, timeout=CMD_TIMEOUT)` |
+| 超时 | 10s/条（常量）；超时记 status=timeout，杀进程组 |
+| 输出上限 | 8KB/条（stdout+stderr 合并截断，标记 truncated） |
+| 每轮上限 | 5 条命令 |
+| 读边界 | 完全交由 Linux 文件权限（AGENTS 设计要求），不做额外限制 |
+
+### 4.2 写防护：静态黑名单 + 提示词（裁决 B）
+
+**第一层（硬拦截，代码实现）**——执行前对命令串静态检查，任一命中即拦截（status=blocked）：
+
+1. 禁止命令替换与后台：`` ` ``、`$(`、`&`、换行；
+2. 禁止重定向：`>`、`>>`、`<>`、`<<`（heredoc 一并禁）；
+3. 按 `;`、`&&`、`||`、`|` 切分为子命令，每个子命令的首词（经 which 解析）过**二进制黑名单**：
+   - 写文件类：`rm rmdir mv cp ln touch mkdir tee truncate shred dd install`
+   - 磁盘/系统变更：`mkfs* fdisk sfdisk parted wipefs mount umount swapoff`
+   - 权限/所有权：`chmod chown chattr setfacl`
+   - 网络/服务配置：`iptables nft tc`；`systemctl`（除 `status/list/show/cat/is-*` 读子命令白放行外全拦）
+   - 进程/电源：`kill killall pkill reboot shutdown poweroff halt`
+   - 提权/安装：`sudo su doas runuser pkexec apt emerge pacman dnf yum snap pip pip3 npm`（纪律3：禁装软件）
+4. 危险参数补充：`sed`/`awk` 出现在管道中放行（只读用法），但含 `-i`/`--in-place` 拦截；`find` 含 `-delete`/`-exec` 拦截。
+
+**第二层（软约束）**：U/P 的 system prompt 明示"本 agent 只执行只读查询命令，禁止任何写操作、安装、提权"。
+
+黑名单常量集中 `config.py`，可运维增补，**不设白名单**（写类之外皆可尝试，符合"充分利用本机资源"）。
+
+### 4.3 求助与能力拓展陈述（terminal 打印，AGENTS 要求）
+
+| 触发 | 行为 |
+|---|---|
+| which 预检缺失（如 `dig` 未装） | 跳过执行，status=missing；终端打印：`【求助】请管理员考虑安装 dig（bind-tools），用于：域名解析检查`；写入 capability_notes |
+| 无权限（exit 126 / EACCES / sudo 拒绝） | status=denied；capability_notes 陈述"无权限运行 xxx" |
+| 黑名单拦截 / 超时 / 截断 | 对应 status，capability_notes 如实陈述 |
+
+capability_notes 即"工具能力拓展描述"，随会话记录（§7）。
+
+---
+
+## 5. 符合度计算
+
+### 5.1 公式（AGENTS 定义）
+
+```
+回复符合度 = (路径符合度 + 工具调用实现程度 + LLM自评) ÷ 3      （各自 0~100，四舍五入）
+```
+
+- 路径符合度：多条路径时取均值（U 产出）；
+- 工具调用实现程度：composer 的 `tool_score`（依据：计划命令中 ok 占比、输出质量、missing/denied/timeout 扣减）；
+- LLM 自评：composer 的 `self_score`。
+
+### 5.2 无工具场景（决策点 D2）
+
+非叶子问题/纯 LLM 作答时无工具项，套 §5.1 会失真。规定：
+
+- **非叶子粗粒度问题**：`符合度 = (路径符合度 + LLM自评) ÷ 2`；
+- **域外拒答**（协作也未达成）：符合度 = 0 并注明"超出功能范围"；
+- **协作成功**：沿用应答方 task_result 携带的符合度，本方再与自评均值后呈现（§9.4）。
+
+---
+
+## 6. 会话与 REPL
+
+### 6.1 存储布局
+
+```
+~/.local/share/mysysinfo/
+├── sessions/
+│   ├── 20261029-01.json      # 一会话一文件（仅历史存档）
+│   └── ...
+├── config.json               # {"ttl_days": 30}
+└── input_history             # readline 持久历史
+```
+
+### 6.2 编号与生命周期
+
+- 编号 `YYYYMMDD-NN`：保存时按当日现存文件数递增取号（扫描 sessions/，无则 -01）；
+- 当前会话驻内存，`/save` 落盘（新建或覆盖更新）；退出时若有未保存轮次提示一次"是否 /save"；
+- `/load 20261029-01`：读档为当前会话（延续原编号），后续 /save 覆盖更新——"仅历史会话管理"，单进程同一时刻只有一个活跃对话上下文。
+
+### 6.3 斜杠命令（repl.py 解析，非斜杠输入一律作为提问）
+
+| 命令 | 功能 |
+|---|---|
+| `/save` | 保存当前会话 |
+| `/history [关键词]` | 查询缓存会话：编号、主题、最高/平均符合度（关键词过滤主题） |
+| `/ttl 60` | 修改缓存期限（天），立即执行过期清理，写 config.json |
+| `/load 20261029-01` | 加载历史会话为当前会话 |
+| `/collab <question>` | 手动强制走协作委托（§10） |
+| `/help` `/quit` | 辅助命令 |
+
+### 6.4 TTL 清理
+
+启动时与 `/ttl` 时：遍历 sessions/*.json，`updated_at` 距今 > ttl_days → 删除。
+
+### 6.5 输入复用
+
+readline + `read_history_file/write_history_file`（input_history），进程内上下箭头即时可用，跨重启亦可复用。
+
+---
+
+## 7. 会话 JSON Schema（schema_version=1）
+
+```json
+{
+  "id": "20261029-01",
+  "topic": "查询内存与磁盘占用",
+  "created_at": "2026-10-29T14:00:00",
+  "updated_at": "2026-10-29T14:12:30",
+  "schema_version": 1,
+  "turns": [
+    {
+      "question": "现在内存用了多少？",
+      "restated": "…",
+      "tree_paths": [{"path": "health-系统健康/资源占用", "conformity": 85, "leaf": true}],
+      "commands": [
+        {"cmd": "free -h", "purpose": "内存占用", "status": "ok",
+         "exit_code": 0, "duration_ms": 11, "output_brief": "…≤200字…"}
+      ],
+      "tool_score": 90, "self_score": 86, "conformity": 87,
+      "reply": "四段式全文",
+      "capability_notes": ["工具 dig 未安装，已终端求助（bind-tools）"],
+      "collaboration": null
+    }
+  ]
+}
+```
+
+读取兼容：未知字段忽略，缺字段按默认值（只增不改原则）。
+
+---
+
+## 8. 错误处理全景
+
+| 触发 | 处理 |
+|---|---|
+| ollama 服务不可达 | 启动自检失败即退出并打印"请先启动 ollama serve"；运行中断连 → 该轮降级提示，不崩溃 |
+| LLM 结构化输出重试耗尽 | U→关键词匹配降级；P→无工具纯 LLM 答（注明）；C→拼接原始工具输出为回答（符合度按下限） |
+| LLM 路径不在树中 | 前缀纠偏（§2），失败作废该路径；全部作废→按域外处理 |
+| 命令全被黑名单拦截 | 该轮转纯 LLM 答 + capability_notes 陈述拦截情况 |
+| 会话 JSON 损坏 | 跳过该文件并在 /history 标注"损坏"，不阻塞 |
+| sessions 目录不可写 | 终端求助"请检查 ~/.local/share 权限"，会话仅驻内存 |
+
+---
+
+## 9. 多agent协作（协议重建，对齐信道文档 §1 总体设计）
+
+> 依据：多agent信道.md v1.1 精简版（协作形态/目录布局/设计原则/C1 降级裁决），以下补齐其精简掉的协议与实现细节。
+
+### 9.1 消息信封（信道 JSONL 每行，行长上限 4KB）
+
+```json
+{"seq": 3, "ts": "2026-10-29T10:24:00", "from": "A-id", "to": "B-id",
+ "type": "can_help | can_help_ack | reject | task | progress | task_result | end | error",
+ "payload": { }}
+```
+
+| type | 方向 | payload |
+|---|---|---|
+| can_help | A→B | {task, deadline_s=10} |
+| can_help_ack | B→A | {accept: bool, reason, est_s} |
+| reject | A→B | {task_id, reason} |
+| task | A→B | {task_id, question, context} |
+| progress | B→A | {task_id, note}（>20s 必发） |
+| task_result | B→A | {task_id, reply(四段式全文), conformity(0~100), records_brief} |
+| end | 双向 | {}（无需应答；信道文件由发起方清理） |
+| error | 双向 | {task_id, code, message} |
+
+seq 为信道内发送方独立单调递增；接收方按 from+seq 去重排序；坏行跳过容错。
+
+### 9.2 发现（发起方）
+
+1. glob `<agent_root>/*.json`（根目录按 C1 裁决解析：`/run/agent/` 可写则用，否则 `/run/user/<uid>/agent/`）；
+2. 过滤：损坏文件跳过、自身、`kill(pid,0)` 不存活、心跳 `heartbeat_at` 超 30s；
+3. 预筛：`capabilities ∩ 任务期望功能 ≠ ∅`（期望功能由 U 判定输出）；
+4. 候选按注册时间排序，逐一询问。
+
+### 9.3 询问、委托与回收（发起方）
+
+```
+for 候选 B:
+    can_help → 轮询信道(0.5s间隔, ≤deadline_s)
+    ├─ accept=true  → 停止询问；发 task{task_id=uuid4短码}
+    │                 轮询 task_result（progress 刷新上限；总上限默认 120s，按 est_s 调整）
+    │                 收到 → 记录并并入本轮回答；发 end；删信道文件
+    ├─ accept=false → 记录原因，continue
+    └─ 超时         → 记录 unmet，continue
+全部失败 → 降级：自行查证或如实告知（符合度≤50%，注明协作未达成）
+```
+
+### 9.4 应答方义务
+
+- 后台线程以 1s 间隔轮询自己参与的全部信道（增量 log-tail 读）；
+- can_help 评估 = U 模块域判定（out→拒绝）+ status==idle；应答 accept 后置 collaborating；
+- task 执行复用自身 U→P→E→C 管线（黑名单防线对协作任务同样生效）；完成回 task_result 并复位；
+- 正与人类交互时不抢占：请求入队，本轮人类交互结束后处理。
+
+### 9.5 协作状态机（发起方）
+
+```
+IDLE ─需协作─► DISCOVERING ─有候选─► ASKING ─accept─► COLLABORATING ─result─► CLOSING ─► IDLE
+                   │                  │无候选        │超时/掉线
+                   └──────── 降级自行查证/如实告知 ◄──┴─────────────────────────┘
+```
+
+### 9.6 模块与集成
+
+| 组件 | 接口 | 职责 |
+|---|---|---|
+| `Registry` | register/heartbeat/discover/unregister | 注册文件生命周期、发现过滤 |
+| `Channel` | send(O_APPEND)/poll(增量)/cleanup | 点对点信道；文件名 `<sorted(idA,idB)>__` 拼接 |
+| `CollaborationClient` | ask_around(question, expect_kids) → CollabResult \| None | §9.3 全流程+降级 |
+| `CollaborationServer` | poll_channels/handle | §9.4 应答义务，内部复用 Agent.chat |
+
+- 集成：`Agent.chat()` 的域外分支触发 Client（§10）；REPL 启动后台 Server 线程；协作期间打印"已委托 X 查证，等待结果…"；
+- records：turns[].collaboration = {peer_id, task_id, question, conformity, reply摘要}；未达成记 unmet；
+- 文件权限：注册 0600、信道 0644；信道 >1MB 强制 end+清理。
+
+---
+
+## 10. 协作触发策略（决策点 D-C，替代已删除的 C2 裁决）
+
+| 场景 | 行为 |
+|---|---|
+| U 判定域外（domain=out）且 /run/agent 有其他注册者 | **必试委托**：ask_around → 成功并入回答；全败降级拒答（符合度=0 注明超范围） |
+| 域内问题 | 一律自行查证，不做并行加速委托 |
+| 用户 `/collab <question>` | 无视域判定，强制走委托流程（调试与演示用） |
+
+---
+
+## 11. 测试设计
+
+- **单元**：treeindex 加载/校验/前缀纠偏；executor 黑名单各拦截类目（重定向/替换/黑名单二进制/systemctl 读例外/-i 参数）、超时、截断；session 编号取号/TTL 清理/损坏容错；
+- **LLM 评测**（抽样集，每一级节点 2 问）：U 路径命中率、P 命令可执行率、C 打分合理性，人工核对；
+- **集成**：e2e 脚本跑通"叶子问题/非叶子问题/域外问题/工具缺失求助"四类；
+- **协作**（双进程脚本）：accept/拒绝/超时三路；task→result 全链路；B 崩溃后 A 降级；两进程并发 append 行完整性；单 agent 模式回归（无他者注册时与纯单机行为一致）。
+
+---
+
+## 12. 实施计划
+
+| 步骤 | 内容 | 依赖 |
+|---|---|---|
+| S1 | config/llm/treeindex 骨架 + 单测 | 无 |
+| S2 | understanding（含降级）+ LLM 评测脚本 | S1 |
+| S3 | planner + executor（黑名单/求助/能力拓展） | S2 |
+| S4 | composer + 符合度 + 四段式拼装 | S3 |
+| S5 | session + repl（斜杠命令/readline/TTL） | S1 |
+| S6 | collab.py：M1 Registry/Channel → M2 Client → M3 Server+线程集成 → M4 双进程集成测试 | S2 |
+| S7 | records.collaboration 落缓存 + /history 展示 + 回归 | S6 |
+
+---
+
+## 13. 决策点清单
+
+| # | 决策 | 状态 |
+|---|---|---|
+| D1 | 写入白域 = `~/.local/share/mysysinfo/`（sessions/config/input_history）+ /run 协作目录；input_history 属"上下箭头复用输入"的必要落盘 | 已确认 |
+| D2 | 非叶子/无工具回答符合度 = (路径+自评)÷2，不套三均值公式 | 已确认 |
+| D-C | 协作触发：域外必试 + `/collab` 手动强制（§10） | 已确认 |
+| D3 | 黑名单清单（§4.2）首次实现后以实测用例回归修订 | 实施期裁决 |

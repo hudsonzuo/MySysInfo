@@ -14,5 +14,6 @@
 ## 通用知识
 
 - 查单项：`zcat /proc/config.gz | grep CONFIG_XXX`（=y 内置 / =m 模块 / 未编译）
+- **问"内核版本"→ `uname -r` / `cat /proc/version`**（直接来源，勿在配置文件里 grep 版本，CONFIG_VERSION 等字段并不存在）
 - gentoo 定制路径：/etc/portage/package.use 改 sys-kernel/gentoo-kernel USE；savedconfig 可固化自定义
 - dist-kernel vs 自编译：dist-kernel 跟随 @world 升级，配置由 gentoo 维护

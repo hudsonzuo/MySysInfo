@@ -1,0 +1,51 @@
+import os
+from pathlib import Path
+
+MODEL = "qwen2.5-3B"
+OLLAMA_HOST = "http://localhost:11434"
+DEBUG = bool(os.environ.get("MYSYSINFO_DEBUG", ""))
+
+DATA_DIR = Path.home() / ".local" / "share" / "mysysinfo"
+SESSIONS_DIR = DATA_DIR / "sessions"
+CONFIG_JSON = DATA_DIR / "config.json"
+INPUT_HISTORY = DATA_DIR / "input_history"
+
+TREE_ROOT = Path(__file__).resolve().parent.parent / "tree"
+MAX_TREE_DEPTH = 8
+
+LLM_TEMPERATURE = 0.2
+LLM_TIMEOUT_S = 60
+LLM_RETRIES = 2
+
+CMD_TIMEOUT_S = 10
+CMD_OUTPUT_CAP = 8192
+MAX_COMMANDS_PER_TURN = 5
+
+DEFAULT_TTL_DAYS = 30
+
+DENY_TOKENS = ("\n",)
+SYSTEMCTL_READ_SUBCMDS = (
+    "status", "list-units", "list-unit-files", "list-dependencies", "list-timers",
+    "list-sockets", "list-jobs", "get-default", "show", "cat", "is-", "help",
+)
+SUBCMD_READONLY = {
+    "passwd": ("-S", "--status"),
+    "chage": ("-l", "--list"),
+}
+DENY_BINS = frozenset({
+    "rm", "rmdir", "mv", "cp", "ln", "touch", "mkdir", "tee", "truncate",
+    "shred", "dd", "install", "split", "patch", "ed", "ex",
+    "mkfs", "fdisk", "sfdisk", "parted", "wipefs", "mount", "umount",
+    "swapoff", "swapon", "losetup", "cryptsetup",
+    "chmod", "chown", "chgrp", "chattr", "setfacl", "usermod",
+    "iptables", "nft", "tc", "ip6tables", "ebtables",
+    "kill", "killall", "pkill", "killzone", "reboot", "shutdown",
+    "poweroff", "halt", "init", "telinit",
+    "sudo", "su", "doas", "runuser", "pkexec", "newgrp",
+    "apt", "apt-get", "emerge", "pacman", "dnf", "yum", "zypper", "snap",
+    "flatpak", "pip", "pip3", "npm", "yarn", "pnpm", "gem", "cargo",
+    "make", "gmake", "gcc", "cc", "g++",
+})
+DENY_BIN_PREFIXES = ("mkfs.",)
+INPLACE_FLAGS = frozenset({"-i", "--in-place"})
+FIND_DENY_ARGS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir"})

@@ -118,29 +118,48 @@ C: composer（LLM③）：四段式回复 + 工具效果分 + LLM自评分
 ### 3.1 U 理解（understanding.py）
 
 - 输入：用户提问 + 树索引清单（§2）
-- 输出（pydantic）：
+- 输出（pydantic，字段全部必填——避免语法约束下模型输出最小 JSON）：
 
 ```python
+class PathScore(BaseModel):
+    path: str
+    conformity: int          # 0~100
+    leaf: bool               # 该路径上是否需要实测
+
 class UOut(BaseModel):
-    restated: str                      # 一句话重述用户问题（供四段式第1段）
-    domain: Literal["in", "out"]       # in=系统信息域内
-    paths: list[PathScore]             # 0~n 条，每条：
-    # PathScore: path: str, conformity: int(0~100), leaf: bool
+    restated: str
+    domain: Literal["in", "out"]
+    paths: list[PathScore]   # 1~3 条
+    expected_kids: list[str] # 域外时供协作预筛
 ```
 
-- 降级：重试耗尽 → 关键词匹配节点名（子串命中）；再失败 → `domain="out"`。
+- 提示词要点：清单逐字选择、宁缺毋滥、少样本示例（含 leaf 判定正反例）；
+- **空结果反馈重试**：domain=in 且 paths=[] 时，附加纠正指令重试 1 次；
+- 降级：重试耗尽 → 关键词匹配节点名（段名含"去 latin 前缀"变体，如"bootup-系统启动"也按"系统启动"匹配；命中分 60）；再失败 → domain=out；
+- **leaf 确定性后置启发**（LLM 二值判断在 3B 上不稳定，实测同一问题两次运行翻转）：状态词（多少/哪些/什么型号/还剩/占用/现在…）命中且无概念词 → leaf=true；概念词（什么是/指什么/原理/思路/区别…）命中且无状态词 → leaf=false；两者皆无/皆有 → 保留 LLM 判定；
+- 实测（qwen2.5-3B，18 金标问题，scripts/eval_understanding.py）：路径命中 94%、域判定 100%、leaf 判定 100%。
 
 ### 3.2 P 规划（planner.py）
 
-- 输入：用户提问 + 叶子 README 全文 + 环境提示（"可用 which 预检，工具可能缺失；只读命令"）
-- 输出：
+- 逐叶子调用：对每条 leaf=true 的路径读取 README 全文，独立发起一次 LLM 调用（每份 README ≤4 条）；
+- 输入：用户提问 + 叶子 README + 运行环境提示（只读、工具可能缺失、有预检）；
+- 输出（字段全必填）：
 
 ```python
+class Tool(BaseModel):
+    cmd: str        # 完整命令行
+    purpose: str    # 一句话用途
+
 class POut(BaseModel):
-    commands: list[Tool]   # ≤5；Tool: cmd: str(完整命令行), purpose: str
+    commands: list[Tool]
 ```
 
-- 校验：每条 `cmd` 过 executor 黑名单预检（§4.2）；被拦截的条目剔除并在回复"分析与工具调用"段如实陈述。
+- 合并策略：跨路径按 cmd 去重，总量截断 MAX_COMMANDS_PER_TURN=5；**同一工具（首词 basename）最多 2 条**，抑制"同命令微变参数"刷屏；
+- 后处理：剥离 `sudo/doas` 前缀后再过静态检查（去特权方向安全：剥离只会降权；`sudo nft` 剥离后仍被 nft 黑名单拦截）；
+- 校验：每条 `cmd` 过 executor 静态检查（§4.2），被拦截的记入 `PlanResult.blocked`（cmd+原因），在回复"分析与工具调用"段如实陈述；
+- 降级：单路径 LLM 失败跳过该路径；全部失败 → commands=[] → composer 纯 LLM 答（注明未实测）；
+- 提示词含：无提权、中文 locale（LC_ALL=C 前缀）、README 工具优先；
+- 实测（qwen2.5-3B，20 样本，scripts/eval_planner.py）：命令可执行率 91%、exit=0 率 58%、拦截率 9%（nft 政策拦截与 LLM 照抄 README `<占位符>`，拦截行为正确）、真实缺失求助（traceroute/nc 未装时触发）。
 
 ### 3.3 C 组织（composer.py）
 
@@ -172,26 +191,32 @@ class COut(BaseModel):
 
 | 项 | 值 |
 |---|---|
-| 方式 | `subprocess.run(cmd, shell=True, capture_output=True, timeout=CMD_TIMEOUT)` |
-| 超时 | 10s/条（常量）；超时记 status=timeout，杀进程组 |
-| 输出上限 | 8KB/条（stdout+stderr 合并截断，标记 truncated） |
+| 方式 | `subprocess.Popen(cmd, shell=True, stdout+stderr 合并管道, start_new_session=True)` |
+| 超时 | 10s/条（常量）；超时记 status=timeout，`killpg` 杀整个进程组 |
+| 输出上限 | 8KB/条（合并输出截断，标记 truncated） |
 | 每轮上限 | 5 条命令 |
+| 状态集 | ok / missing / denied / timeout / blocked / error（运行时 exit 126→denied、127→missing） |
 | 读边界 | 完全交由 Linux 文件权限（AGENTS 设计要求），不做额外限制 |
 
 ### 4.2 写防护：静态黑名单 + 提示词（裁决 B）
 
 **第一层（硬拦截，代码实现）**——执行前对命令串静态检查，任一命中即拦截（status=blocked）：
 
-1. 禁止命令替换与后台：`` ` ``、`$(`、`&`、换行；
-2. 禁止重定向：`>`、`>>`、`<>`、`<<`（heredoc 一并禁）；
-3. 按 `;`、`&&`、`||`、`|` 切分为子命令，每个子命令的首词（经 which 解析）过**二进制黑名单**：
+1. 禁止换行；**命令替换 `$()`/反引号不裸禁，改为递归校验**：替换体（括号配对扫描，含嵌套，深度≤5）逐条过同一套静态检查，全合规才放行（如 `loginctl show-session $(loginctl list-sessions | awk …)` 放行；`echo $(rm -rf /)` 拦截）；`$((算术))` 视为无害直接放行；未闭合即拦；
+2. 重定向按 **token 级策略**（shlex 词法后判定，引号内字符不受影响）：
+   - 放行：`2>/dev/null`、`>/dev/null`、`2>&1`（`>&数字` fd 合并）、`< file`（stdin 读）——丢弃/合并输出，不落盘；
+   - 拦截：`> file`、`>> file`、`2> err_file` 等一切**重定向到真实文件**；`<<` heredoc；`<>`（目标 /dev/null 除外）；裸 `&` 后台；
+3. 按操作符 token（`|`、`;`、`&&`、`||`）切分为子命令（引号不完整即拦），每个子命令剥离 `VAR=VALUE` 环境前缀后，首词（basename）过**二进制黑名单**：
    - 写文件类：`rm rmdir mv cp ln touch mkdir tee truncate shred dd install`
    - 磁盘/系统变更：`mkfs* fdisk sfdisk parted wipefs mount umount swapoff`
    - 权限/所有权：`chmod chown chattr setfacl`
    - 网络/服务配置：`iptables nft tc`；`systemctl`（除 `status/list/show/cat/is-*` 读子命令白放行外全拦）
    - 进程/电源：`kill killall pkill reboot shutdown poweroff halt`
    - 提权/安装：`sudo su doas runuser pkexec apt emerge pacman dnf yum snap pip pip3 npm`（纪律3：禁装软件）
-4. 危险参数补充：`sed`/`awk` 出现在管道中放行（只读用法），但含 `-i`/`--in-place` 拦截；`find` 含 `-delete`/`-exec` 拦截。
+4. **子命令级只读放行**（黑名单二进制的例外，仅限明示只读参数，缺省即拦）：
+   - `systemctl`：`status / list-units / list-unit-files / list-dependencies / list-timers / list-sockets / list-jobs / get-default / show / cat / is-* / help`；
+   - `SUBCMD_READONLY` 机制：`passwd` 仅 `-S/--status`、`chage` 仅 `-l/--list` 放行（二者不在 DENY_BINS，无只读参数直接拦）；
+5. 危险参数补充：`sed`/`awk` 出现在管道中放行（只读用法），但含 `-i`/`--in-place` 拦截；`find` 含 `-delete`/`-exec` 拦截。
 
 **第二层（软约束）**：U/P 的 system prompt 明示"本 agent 只执行只读查询命令，禁止任何写操作、安装、提权"。
 
@@ -201,8 +226,9 @@ class COut(BaseModel):
 
 | 触发 | 行为 |
 |---|---|
-| which 预检缺失（如 `dig` 未装） | 跳过执行，status=missing；终端打印：`【求助】请管理员考虑安装 dig（bind-tools），用于：域名解析检查`；写入 capability_notes |
-| 无权限（exit 126 / EACCES / sudo 拒绝） | status=denied；capability_notes 陈述"无权限运行 xxx" |
+| which 预检缺失（如 `dig` 未装） | 跳过执行，status=missing；终端打印：`【求助】请管理员考虑安装 xxx，用途：…`；写入 capability_notes |
+| 运行时 exit 126 / 127 | 映射 status=denied / missing（预检漏网兜底） |
+| 无权限（exit 126 / EACCES / sudo 拒绝） | status=denied；capability_notes 陈述"无权限运行 xxx"；**输出部分可用时保留 ok 状态与已有输出**（如 du 遇不可读子目录 exit=1，仍算成功执行） |
 | 黑名单拦截 / 超时 / 截断 | 对应 status，capability_notes 如实陈述 |
 
 capability_notes 即"工具能力拓展描述"，随会话记录（§7）。
@@ -403,7 +429,7 @@ IDLE ─需协作─► DISCOVERING ─有候选─► ASKING ─accept─► CO
 ## 11. 测试设计
 
 - **单元**：treeindex 加载/校验/前缀纠偏；executor 黑名单各拦截类目（重定向/替换/黑名单二进制/systemctl 读例外/-i 参数）、超时、截断；session 编号取号/TTL 清理/损坏容错；
-- **LLM 评测**（抽样集，每一级节点 2 问）：U 路径命中率、P 命令可执行率、C 打分合理性，人工核对；
+- **LLM 评测**（抽样集，每一级节点 2 问）：U 路径命中率（scripts/eval_understanding.py，实测 94%）、P 命令可执行率（scripts/eval_planner.py，实测 87%）、C 打分合理性（S4 后补），人工核对；
 - **集成**：e2e 脚本跑通"叶子问题/非叶子问题/域外问题/工具缺失求助"四类；
 - **协作**（双进程脚本）：accept/拒绝/超时三路；task→result 全链路；B 崩溃后 A 降级；两进程并发 append 行完整性；单 agent 模式回归（无他者注册时与纯单机行为一致）。
 

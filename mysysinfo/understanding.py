@@ -1,0 +1,146 @@
+from typing import Literal
+import re
+
+from pydantic import BaseModel
+
+from .llm import LLMError, chat_structured, make_client
+from .treeindex import TreeIndex
+
+MAX_PATHS = 3
+FALLBACK_CONFORMITY = 60
+
+STATE_PAT = re.compile(
+    r"(多少|哪些|几个|什么型号|什么规格|还剩|占用|当前|现在|列出|开了|用了|版本是|多大|多快|状态|清单|日志)"
+)
+CONCEPT_PAT = re.compile(
+    r"(什么是|指什么|为什么|原理|概念|介绍|概述|总结|思路|方法论|怎么理解|区别|详解|讲解)"
+)
+
+SYSTEM_U = (
+    "你是Linux系统信息助手MySysInfo的理解模块。输入为知识树清单和用户提问，输出JSON。\n"
+    "字段规则：\n"
+    "restated：用一句话重述用户问题；\n"
+    "domain：提问是否属于本机Linux系统信息查询域（OS/内核/软件包/启动/硬件/网络/安全/健康等），属于=in，不属于=out；\n"
+    "paths：从清单中逐字选出与提问最相关的知识树路径，1~3条，按相关度排序；"
+    "每条path给conformity(0~100路径契合度)与leaf(回答该路径问题是否需要执行命令查看本机实际状态："
+    "询问当前值/配置/清单/状态等实测事实=true，概念解释/方法论/粗略概况=false)；\n"
+    "expected_kids：当domain=out时，列出与提问沾边的一级节点名(0~n个)；domain=in时留空。\n"
+    "纪律：path必须逐字取自清单，不得编造；宁缺毋滥；domain=in时paths至少1条；域外提问paths必须留空。\n"
+    "leaf判定示例：'cpu是什么型号'→true(需lscpu实测)；'装了哪些软件包'→true；'防火墙开了哪些规则'→true；"
+    "'磁盘剩多少'→true；'PAM四类阶段是什么'→false(概念)；'网络排查思路'→false(方法论)。\n"
+    "输出示例(domain=in)：\n"
+    '{"restated":"磁盘剩余空间还有多少","domain":"in","paths":[{"path":"health-系统健康/磁盘空间","conformity":95,"leaf":true}],"expected_kids":[]}\n'
+    "输出示例(domain=out)：\n"
+    '{"restated":"今天天气如何","domain":"out","paths":[],"expected_kids":[]}'
+)
+
+
+class PathScore(BaseModel):
+    path: str
+    conformity: int
+    leaf: bool
+
+
+class UOut(BaseModel):
+    restated: str
+    domain: Literal["in", "out"]
+    paths: list[PathScore]
+    expected_kids: list[str]
+
+
+def build_user_u(question: str, index: TreeIndex) -> str:
+    return f"知识树清单：\n{index.listing_for_llm()}\n\n用户提问：{question}"
+
+
+def _clamp(n: int) -> int:
+    return max(0, min(100, int(n)))
+
+
+def _seg_variants(seg: str) -> list[str]:
+    vars_ = [seg]
+    if "-" in seg:
+        tail = seg.split("-", 1)[1]
+        if len(tail) >= 2:
+            vars_.append(tail)
+    return vars_
+
+
+def keyword_fallback(question: str, index: TreeIndex) -> list[PathScore]:
+    scored = []
+    for p in sorted(index.paths):
+        s = sum(
+            len(v)
+            for seg in p.split("/")
+            for v in _seg_variants(seg)
+            if len(v) >= 2 and v in question
+        )
+        if s > 0:
+            scored.append((-s, p))
+    scored.sort()
+    picked: list[str] = []
+    for _, p in scored:
+        if any(p == q or p.startswith(q + "/") or q.startswith(p + "/") for q in picked):
+            continue
+        picked.append(p)
+        if len(picked) == MAX_PATHS:
+            break
+    return [PathScore(path=p, conformity=FALLBACK_CONFORMITY, leaf=index.is_leaf(p)) for p in picked]
+
+
+def _leaf_heuristic(question: str, path: str, llm_leaf: bool, index: TreeIndex) -> bool:
+    if not index.is_leaf(path):
+        return False
+    state = bool(STATE_PAT.search(question))
+    concept = bool(CONCEPT_PAT.search(question))
+    if state and not concept:
+        return True
+    if concept and not state:
+        return False
+    return llm_leaf
+
+
+def _normalize(out: UOut, index: TreeIndex, question: str) -> UOut:
+    seen: set[str] = set()
+    paths: list[PathScore] = []
+    for ps in out.paths:
+        fixed = index.correct(ps.path) if ps.path else None
+        if not fixed or fixed in seen:
+            continue
+        seen.add(fixed)
+        paths.append(
+            PathScore(path=fixed, conformity=_clamp(ps.conformity), leaf=_leaf_heuristic(question, fixed, bool(ps.leaf), index))
+        )
+        if len(paths) == MAX_PATHS:
+            break
+    out.paths = paths
+    if out.domain == "in" and not paths:
+        fb = keyword_fallback(question, index)
+        if fb:
+            out.paths = fb
+        else:
+            out.domain = "out"
+            out.expected_kids = []
+    if out.domain == "out":
+        out.paths = []
+    return out
+
+
+def understand(question: str, index: TreeIndex, *, client=None) -> UOut:
+    client = client or make_client()
+    user = build_user_u(question, index)
+    last: UOut | None = None
+    for _ in range(2):
+        try:
+            out = chat_structured(UOut, SYSTEM_U, user, client=client)
+        except LLMError:
+            break
+        if out.domain == "in" and not out.paths:
+            user += "\n\n注意：上次输出paths为空。domain=in时必须从清单中选出至少1条路径。"
+            last = out
+            continue
+        return _normalize(out, index, question)
+    fb = keyword_fallback(question, index)
+    if fb:
+        restated = last.restated if last and last.restated else question
+        return UOut(restated=restated, domain="in", paths=fb, expected_kids=[])
+    return UOut(restated=question, domain="out", paths=[], expected_kids=[])

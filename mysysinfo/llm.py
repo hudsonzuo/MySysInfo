@@ -1,0 +1,59 @@
+from typing import Type, TypeVar
+
+import ollama
+from pydantic import BaseModel
+
+from . import config
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMError(Exception):
+    pass
+
+
+def make_client(timeout_s: float | None = None) -> ollama.Client:
+    return ollama.Client(host=config.OLLAMA_HOST, timeout=timeout_s or config.LLM_TIMEOUT_S)
+
+
+def check_ollama(client: ollama.Client | None = None) -> bool:
+    client = client or make_client()
+    try:
+        client.list()
+        return True
+    except Exception:
+        return False
+
+
+def chat_structured(
+    schema: Type[T],
+    system: str,
+    user: str,
+    *,
+    client: ollama.Client | None = None,
+    model: str | None = None,
+    retries: int | None = None,
+) -> T:
+    client = client or make_client()
+    model = model or config.MODEL
+    attempts = (config.LLM_RETRIES if retries is None else retries) + 1
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    last_exc: Exception | None = None
+    for _ in range(attempts):
+        try:
+            resp = client.chat(
+                model=model,
+                messages=messages,
+                format=schema.model_json_schema(),
+                options={"temperature": config.LLM_TEMPERATURE},
+            )
+            content = resp.message.content
+            if not content:
+                raise ValueError("empty content")
+            return schema.model_validate_json(content)
+        except Exception as exc:
+            last_exc = exc
+    raise LLMError(str(last_exc))

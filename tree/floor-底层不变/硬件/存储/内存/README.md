@@ -19,4 +19,6 @@
 
 ## 工具
 
-TOOL:`free -h`、`cat /proc/meminfo`、`slabtop`、`lshw -C memory`（DIMM 槽位，root）
+TOOL:`free -h`、`cat /proc/meminfo`、`slabtop`（容量/占用视角，普通用户）
+TOOL:`lshw -C memory`（DIMM 槽位/型号/代际——即"规格"；root 全量，普通用户仅见容量汇总）
+- 问"规格/型号/频率/槽位"时必须用本条工具；无权限时如实陈述需提权，**不要退回 free/meminfo 用容量顶替**

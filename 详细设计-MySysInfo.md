@@ -180,8 +180,14 @@ class COut(BaseModel):
 【问题】……
 【分析与工具调用】……
 【回答】……
-【符合度】87%（路径85 + 工具90 + 自评86 的均值）
+【符合度】87%（路径85 + 工具90 + 自评86 均值）
 ```
+
+- 输入附**参考知识**（路径 README ≤3KB/条，标注纪律2仅背景）与命令执行记录（输出 ≤2KB/条）；
+- **capability_notes 代码生成**（不依赖 LLM）：missing→已求助、denied→无权限、timeout、truncated→截断、exit≠0 且含权限字样→部分无权限、planner.blocked→拦截陈述——即"工具能力拓展描述"；
+- **降级**：C 调用失败 → 拼接 ok 命令原始输出为回答，tool_score=按 ok 占比、self_score=40、标注"未组织"；
+- **域外**（`compose_out_of_domain`）：纪律1固定话术，符合度 0，不调 LLM（协作钩子见 §10）；
+- 编排（agent.py `Agent.chat`）：U→(域外→固定拒答)→leaf 路径 P/E→C；实测（scripts/eval_composer.py，9 样本）：四段式格式 9/9、工具模式均分 91%、答案全部锚定实测输出；已知偏差：3B 自评分普遍 95~100（自评偏高），由公式另两项拉平。
 
 ---
 
@@ -446,6 +452,8 @@ IDLE ─需协作─► DISCOVERING ─有候选─► ASKING ─accept─► CO
 | S5 | session + repl（斜杠命令/readline/TTL） | S1 |
 | S6 | collab.py：M1 Registry/Channel → M2 Client → M3 Server+线程集成 → M4 双进程集成测试 | S2 |
 | S7 | records.collaboration 落缓存 + /history 展示 + 回归 | S6 |
+
+> 实施进度（2026-10-31）：**S1~S7 全部完成**。S1~S5 端到端冒烟通过（提问→四段式→/save→/history→/load→/quit），S3 期间新增 eval_planner 三层评估（L1 执行/L2 金标工具/L3 LLM 评审），S4 期间新增 eval_composer。S6/S7 实测：单测 124 例全绿；双进程协作演示（scripts/collab_demo.py + collab_peer.py）四场景全通过（发现/委托成功/能力不匹配降级/无应答超时降级），确认 C1 降级路径生效（实际解析为 /run/user/1000/agent）；Channel 发送方 seq 从文件历史续号（修复跨实例 seq 冲突被去重误丢）；对端 can_help 评估走真实 understanding（首次调用有模型冷启动延迟，对端启动预热）；协作记录落 session（turns[].collaboration），/history 显示"协作N"；SIGTERM 残留注册文件由发现方 pid/心跳校验兜底（已实测验证）。
 
 ---
 

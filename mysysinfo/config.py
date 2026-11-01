@@ -20,6 +20,8 @@ LLM_RETRIES = 2
 CMD_TIMEOUT_S = 10
 CMD_OUTPUT_CAP = 8192
 MAX_COMMANDS_PER_TURN = 5
+COMPOSER_CMD_OUT_CAP = 2048
+REF_README_CAP = 3072
 
 DEFAULT_TTL_DAYS = 30
 
@@ -49,3 +51,8 @@ DENY_BINS = frozenset({
 DENY_BIN_PREFIXES = ("mkfs.",)
 INPLACE_FLAGS = frozenset({"-i", "--in-place"})
 FIND_DENY_ARGS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir"})
+PERMISSION_HINTS = (
+    "permission denied", "权限不够", "operation not permitted", "不允许",
+    "should run this program as super-user", "must be run as root",
+    "需要 root", "需要root", "access denied", "eacces",
+)

@@ -1,0 +1,160 @@
+from dataclasses import dataclass, field
+
+from pydantic import BaseModel
+
+from . import config
+from .executor import ExecResult
+from .llm import LLMError, chat_structured, make_client
+from .planner import PlanResult
+from .treeindex import TreeIndex
+from .understanding import UOut
+
+SYSTEM_C = (
+    "你是Linux系统信息助手MySysInfo的组织模块。输入为用户提问、知识树路径、命令执行记录、参考知识。输出JSON：\n"
+    "analysis：简述路径选择与工具调用过程（含被拦截/未安装/无权限/超时情况的如实陈述）；\n"
+    "answer：回答正文。纪律：结论必须来自工具实测输出，参考知识仅作背景并可注明；"
+    "工具未覆盖的部分如实说明（需提权/未安装/超时），不得编造数值或字段；"
+    "命令exit≠0且无输出=该维度信息未获取，须如实说明，不得臆测来源或措辞；"
+    "若工具拿不到而参考知识中有本机历史实测记录，以'参考知识（历史实测，未经本次验证）：…'引用并说明当前无法实测的原因；"
+    "禁止用其他维度信息顶替问题所问的维度（如问规格时用容量作答）；\n"
+    "tool_score：工具效果0~100（成功且有信息量的命令占比与输出质量；完全没有命令时填0）；\n"
+    "self_score：自评0~100（回答完整度与置信度）。\n"
+    "输出示例：\n"
+    '{"analysis":"经理解定位到health-系统健康/磁盘空间；执行df -h（成功）、du -sh（部分目录无权限）","answer":"根分区211G已用142G（71%）……","tool_score":85,"self_score":90}'
+)
+
+
+class COut(BaseModel):
+    analysis: str
+    answer: str
+    tool_score: int
+    self_score: int
+
+
+@dataclass
+class ComposeResult:
+    reply: str
+    conformity: int
+    path_score: int
+    tool_score: int
+    self_score: int
+    tool_mode: bool
+    capability_notes: list[str] = field(default_factory=list)
+    answer: str = ""
+    analysis: str = ""
+    degraded: bool = False
+
+
+def _clamp(n: int) -> int:
+    return max(0, min(100, int(n)))
+
+
+def calc_conformity(path_score: int, tool_score: int, self_score: int, tool_mode: bool) -> int:
+    if tool_mode:
+        return round((path_score + tool_score + self_score) / 3)
+    return round((path_score + self_score) / 2)
+
+
+def collect_capability_notes(exec_results: list[ExecResult], plan_res: PlanResult | None) -> list[str]:
+    notes: list[str] = []
+    for r in exec_results:
+        if r.status == "missing":
+            notes.append(f"工具未安装：{r.missing_bin or r.cmd}（已终端求助）")
+        elif r.status == "denied":
+            notes.append(f"无权限执行：{r.cmd}")
+        elif r.status == "timeout":
+            notes.append(f"执行超时：{r.cmd}")
+        elif r.status == "blocked":
+            notes.append(f"运行时被拦截：{r.cmd}（{r.output}）")
+        elif r.status == "error":
+            notes.append(f"执行异常：{r.cmd}")
+        elif r.status == "ok":
+            if r.truncated:
+                notes.append(f"输出超长已截断：{r.cmd}")
+            else:
+                low = r.output.lower()
+                if any(h in low or h in r.output for h in config.PERMISSION_HINTS):
+                    notes.append(f"输出提示权限受限（可能需提权）：{r.cmd}")
+                elif r.exit_code not in (0, None) and not r.output.strip():
+                    notes.append(f"命令无输出（exit={r.exit_code}，信息未获取）：{r.cmd}")
+    if plan_res:
+        for bc, reason in plan_res.blocked:
+            notes.append(f"规划命令被拦截：{bc}（{reason}）")
+    return notes
+
+
+def build_user_c(question: str, u: UOut, plan_res: PlanResult | None,
+                 exec_results: list[ExecResult], index: TreeIndex) -> str:
+    lines = [f"用户提问：{question}"]
+    lines.append("知识树路径：" + ("、".join(f"{p.path}({p.conformity},{'细化' if p.leaf else '粗粒度'})" for p in u.paths) or "无"))
+    if exec_results:
+        lines.append("命令执行记录：")
+        for i, r in enumerate(exec_results, 1):
+            head = f"{i}. {r.cmd} [status={r.status} exit={r.exit_code}] 用途：{r.purpose}"
+            out = r.output[: config.COMPOSER_CMD_OUT_CAP]
+            if len(r.output) > config.COMPOSER_CMD_OUT_CAP:
+                out += "…（截断）"
+            lines.append(head)
+            if out.strip():
+                lines.append(f"   输出：{out}")
+    else:
+        lines.append("命令执行记录：无（本问题未调用工具）")
+    if plan_res and plan_res.blocked:
+        lines.append("被拦截的规划命令：" + "；".join(f"{c}（{reason}）" for c, reason in plan_res.blocked))
+    refs = []
+    for p in u.paths[:3]:
+        readme = index.read_leaf(p.path)
+        if readme:
+            refs.append(f"--- {p.path} ---\n{readme[: config.REF_README_CAP]}")
+    if refs:
+        lines.append("参考知识（纪律2：仅作背景，最终结论以工具输出为准）：\n" + "\n".join(refs))
+    return "\n".join(lines)
+
+
+def _assemble(restated: str, analysis: str, answer: str, cr: ComposeResult) -> str:
+    if cr.tool_mode:
+        fit = f"{cr.conformity}%（路径{cr.path_score} + 工具{cr.tool_score} + 自评{cr.self_score} 均值）"
+    else:
+        fit = f"{cr.conformity}%（路径{cr.path_score} + 自评{cr.self_score} 均值，无工具调用）"
+    return f"【问题】{restated}\n【分析与工具调用】{analysis}\n【回答】{answer}\n【符合度】{fit}"
+
+
+def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: list[ExecResult],
+            *, index: TreeIndex, client=None) -> ComposeResult:
+    client = client or make_client()
+    restated = u.restated or question
+    path_score = round(sum(p.conformity for p in u.paths) / len(u.paths)) if u.paths else 0
+    tool_mode = bool(exec_results)
+    notes = collect_capability_notes(exec_results, plan_res)
+    degraded = False
+
+    try:
+        out = chat_structured(COut, SYSTEM_C, build_user_c(question, u, plan_res, exec_results, index), client=client)
+        analysis, answer = out.analysis.strip(), out.answer.strip()
+        tool_score = _clamp(out.tool_score) if tool_mode else 0
+        self_score = _clamp(out.self_score)
+    except LLMError:
+        degraded = True
+        analysis = "组织模块LLM调用失败，降级为原始工具输出拼接"
+        ok_parts = [f"{r.cmd}:\n{r.output}" for r in exec_results if r.status == "ok" and r.output.strip()]
+        answer = "\n".join(ok_parts) if ok_parts else "（工具无有效输出）"
+        tool_score = 0 if not tool_mode else _clamp(round(100 * sum(1 for r in exec_results if r.status == "ok") / len(exec_results)))
+        self_score = 40
+        notes.append("组织模块LLM降级，回答未经组织")
+
+    conformity = calc_conformity(path_score, tool_score, self_score, tool_mode)
+    cr = ComposeResult(reply="", conformity=conformity, path_score=path_score, tool_score=tool_score,
+                       self_score=self_score, tool_mode=tool_mode, capability_notes=notes,
+                       answer=answer, analysis=analysis, degraded=degraded)
+    cr.reply = _assemble(restated, analysis, answer, cr)
+    return cr
+
+
+def compose_out_of_domain(question: str, restated: str = "", collab_note: str = "") -> ComposeResult:
+    restated = restated or question
+    analysis = "该问题超出本agent功能范围（本机Linux系统信息查询），未执行工具调用"
+    answer = "按纪律1，不解答功能范围之外的提问。" + (f"\n{collab_note}" if collab_note else "")
+    cr = ComposeResult(reply="", conformity=0, path_score=0, tool_score=0, self_score=0,
+                       tool_mode=False, capability_notes=[], answer=answer, analysis=analysis)
+    cr.reply = _assemble(restated, analysis, answer, cr)
+    return cr

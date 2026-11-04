@@ -1,8 +1,13 @@
 from pathlib import Path
+import re
 
 from . import config
 
 KEY_FIELDS = ("keys", "alias", "scope", "not")
+
+
+def _nospace(s: str) -> str:
+    return re.sub(r"\s+", "", s)
 
 
 def _parse_keys(text: str) -> dict:
@@ -89,15 +94,29 @@ class TreeIndex:
         except OSError:
             return None
 
-    def listing_for_llm(self) -> str:
+    def listing_for_llm(self, question: str | None = None) -> str:
         lines = ["[一级/二级节点]"]
         for p in sorted(self.paths):
             if p.count("/") <= 1:
                 lines.append(p)
         lines.append("")
         lines.append("[叶子路径（含README，可通过工具命令查证）]")
+        q_ns = _nospace(question) if question else None
         for i, p in enumerate(sorted(self.leaves), 1):
             terms = self.key_terms(p)
+            hits: list[str] = []
+            if q_ns and terms:
+                hits = [t for t in terms if len(_nospace(t)) >= 2 and _nospace(t) in q_ns]
+                rest = [t for t in terms if t not in hits]
+                terms = hits + rest
             suffix = f" 【{'/'.join(terms[:4])}】" if terms else ""
+            if hits:
+                info = self.key_info.get(p, {})
+                scope = info.get("scope", "")
+                not_ = info.get("not", "")
+                if scope:
+                    suffix += f" ◇{scope[:40]}"
+                if not_:
+                    suffix += f" ✗{not_[:30]}"
             lines.append(f"{i}. {p}{suffix}")
         return "\n".join(lines)

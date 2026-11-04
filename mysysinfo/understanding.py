@@ -26,8 +26,13 @@ SYSTEM_U = (
     "询问当前值/配置/清单/状态等实测事实=true，概念解释/方法论/粗略概况=false)；\n"
     "expected_kids：当domain=out时，列出与提问沾边的一级节点名(0~n个)；domain=in时留空。\n"
     "纪律：path必须逐字取自清单，不得编造；宁缺毋滥；domain=in时paths至少1条；域外提问paths必须留空。\n"
+    "选路纪律：先判定提问意图（多大/大小、版本、清单、状态、原理概念等），再结合主语选路径——"
+    "意图词决定分支，主语词只是定语；主语命中某节点但意图不在该节点scope内时不得选它（参考清单中✗标记的排除项）。\n"
     "leaf判定示例：'cpu是什么型号'→true(需lscpu实测)；'装了哪些软件包'→true；'防火墙开了哪些规则'→true；"
     "'磁盘剩多少'→true；'PAM四类阶段是什么'→false(概念)；'网络排查思路'→false(方法论)。\n"
+    "选路示例：'安装的内核有多大'→意图是'多大'（软件包体积），主语'内核'只是定语，"
+    "应选 pkg-软件信息/大小与归属（scope含'多大'），而非 OS-基础信息/内核 下的配置/模块节点；"
+    "'内核版本是多少'→用 uname -r 直接来源（✗标记已注明勿在内核配置里grep版本）。\n"
     "输出示例(domain=in)：\n"
     '{"restated":"磁盘剩余空间还有多少","domain":"in","paths":[{"path":"health-系统健康/磁盘空间","conformity":95,"leaf":true}],"expected_kids":[]}\n'
     "输出示例(domain=out)：\n"
@@ -49,7 +54,7 @@ class UOut(BaseModel):
 
 
 def build_user_u(question: str, index: TreeIndex) -> str:
-    return f"知识树清单：\n{index.listing_for_llm()}\n\n用户提问：{question}"
+    return f"知识树清单：\n{index.listing_for_llm(question)}\n\n用户提问：{question}"
 
 
 def _clamp(n: int) -> int:
@@ -102,11 +107,15 @@ def _maximal_terms(question_ns: str, index: TreeIndex) -> list[str]:
     return [t for t in present if not any(t != o and t in o for o in present)]
 
 
+def _term_weight(t: str) -> int:
+    return 2 if STATE_PAT.search(t) else 1
+
+
 def _path_evidence(question_ns: str, path: str, index: TreeIndex, maximal: list[str] | None = None) -> int:
     if maximal is None:
         maximal = _maximal_terms(question_ns, index)
     owned = _owned_terms(path, index)
-    return sum(len(t) for t in maximal if t in owned)
+    return sum(len(t) * _term_weight(t) for t in maximal if t in owned)
 
 
 def keyword_fallback(question: str, index: TreeIndex) -> list[PathScore]:
@@ -162,6 +171,24 @@ def _normalize(out: UOut, index: TreeIndex, question: str) -> UOut:
         if kw and _path_evidence(qns, kw[0].path, index, maximal) >= 4 and kw[0].path != paths[0].path:
             seen_kw = {k.path for k in kw}
             paths = (kw + [p for p in paths if p.path not in seen_kw])[:MAX_PATHS]
+    if paths:
+        covered: set[str] = set()
+        for p in paths:
+            covered |= _owned_terms(p.path, index)
+        uncovered = [t for t in maximal if t not in covered]
+        if uncovered:
+            for k in keyword_fallback(question, index):
+                if k.path in seen:
+                    continue
+                k_owned = _owned_terms(k.path, index)
+                if not any(t in k_owned for t in uncovered):
+                    continue
+                paths.insert(0, k)
+                seen.add(k.path)
+                uncovered = [t for t in uncovered if t not in k_owned]
+                if not uncovered:
+                    break
+            paths = paths[:MAX_PATHS]
     out.paths = paths
     if out.domain == "in" and not paths:
         fb = keyword_fallback(question, index)

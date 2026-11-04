@@ -1,0 +1,4 @@
+keys: 引导器, bootctl, efibootmgr, UKI, BootOrder, shim, ESP, kernel-install
+alias: 引导配置, 启动项配置
+scope: 本节点回答：引导器静态面总览（本机 UEFI→shim→systemd-boot→UKI 链条实测；systemd-boot 与 grub 两个子节点落点）
+not: 引导的动态过程（→ bootup-系统启动/02-bootloader阶段）；固件与 NVRAM（→ bootup-系统启动/01-固件阶段）

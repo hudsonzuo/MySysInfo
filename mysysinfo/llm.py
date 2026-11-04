@@ -48,7 +48,9 @@ def chat_structured(
                 model=model,
                 messages=messages,
                 format=schema.model_json_schema(),
-                options={"temperature": config.LLM_TEMPERATURE},
+                options={"temperature": config.LLM_TEMPERATURE,
+                         "num_predict": config.LLM_MAX_TOKENS,
+                         "num_ctx": config.LLM_NUM_CTX},
             )
             content = resp.message.content
             if not content:

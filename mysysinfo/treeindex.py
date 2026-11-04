@@ -2,17 +2,38 @@ from pathlib import Path
 
 from . import config
 
+KEY_FIELDS = ("keys", "alias", "scope", "not")
+
+
+def _parse_keys(text: str) -> dict:
+    info: dict = {"keys": [], "alias": [], "scope": "", "not": ""}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        for f in KEY_FIELDS:
+            if line.startswith(f + ":"):
+                val = line.split(":", 1)[1].strip()
+                if f in ("keys", "alias"):
+                    info[f] = [v.strip() for v in val.split(",") if v.strip()]
+                else:
+                    info[f] = val
+                break
+    return info
+
 
 class TreeIndex:
     def __init__(self, root: Path | str | None = None):
         self.root = Path(root) if root else config.TREE_ROOT
         self.paths: set[str] = set()
         self.leaves: set[str] = set()
+        self.key_info: dict[str, dict] = {}
         self.load()
 
     def load(self) -> None:
         self.paths.clear()
         self.leaves.clear()
+        self.key_info.clear()
         if not self.root.is_dir():
             return
         for p in self.root.rglob("*"):
@@ -26,6 +47,16 @@ class TreeIndex:
             self.paths.add(rel)
             if (p / "README.md").is_file():
                 self.leaves.add(rel)
+            kf = p / "keys.md"
+            if kf.is_file():
+                try:
+                    self.key_info[rel] = _parse_keys(kf.read_text(encoding="utf-8"))
+                except OSError:
+                    pass
+
+    def key_terms(self, path: str) -> list[str]:
+        info = self.key_info.get(path, {})
+        return list(info.get("keys", [])) + list(info.get("alias", []))
 
     def has(self, path: str) -> bool:
         return path in self.paths
@@ -66,5 +97,7 @@ class TreeIndex:
         lines.append("")
         lines.append("[叶子路径（含README，可通过工具命令查证）]")
         for i, p in enumerate(sorted(self.leaves), 1):
-            lines.append(f"{i}. {p}")
+            terms = self.key_terms(p)
+            suffix = f" 【{'/'.join(terms[:4])}】" if terms else ""
+            lines.append(f"{i}. {p}{suffix}")
         return "\n".join(lines)

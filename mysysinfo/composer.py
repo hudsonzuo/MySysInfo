@@ -11,8 +11,12 @@ from .understanding import UOut
 
 SYSTEM_C = (
     "你是Linux系统信息助手MySysInfo的组织模块。输入为用户提问、知识树路径、命令执行记录、参考知识。输出JSON：\n"
-    "analysis：简述路径选择与工具调用过程（含被拦截/未安装/无权限/超时情况的如实陈述）；\n"
+    "analysis：工具调用过程叙述——路径与命令清单由系统自动前置，无需重复路径名；"
+    "逐条简述命令执行情况（成功/无输出/无权限/未安装/超时/被拦截），无命令时简述回答依据；\n"
     "answer：回答正文。纪律：结论必须来自工具实测输出，参考知识仅作背景并可注明；"
+    "命令执行成功且有输出时，回答必须基于该输出归纳，不得声称'未发现/没有列出'；"
+    "analysis与answer的结论必须一致，不得自相矛盾；"
+    "输出被截断时基于可见部分归纳并注明'（输出截断，仅统计可见部分）'；"
     "工具未覆盖的部分如实说明（需提权/未安装/超时），不得编造数值或字段；"
     "命令exit≠0且无输出=该维度信息未获取，须如实说明，不得臆测来源或措辞；"
     "若工具拿不到而参考知识中有本机历史实测记录，以'参考知识（历史实测，未经本次验证）：…'引用并说明当前无法实测的原因；"
@@ -20,7 +24,7 @@ SYSTEM_C = (
     "tool_score：工具效果0~100（成功且有信息量的命令占比与输出质量；完全没有命令时填0）；\n"
     "self_score：自评0~100（回答完整度与置信度）。\n"
     "输出示例：\n"
-    '{"analysis":"经理解定位到health-系统健康/磁盘空间；执行df -h（成功）、du -sh（部分目录无权限）","answer":"根分区211G已用142G（71%）……","tool_score":85,"self_score":90}'
+    '{"analysis":"df -h成功获取根分区占用；du -sh部分目录无权限已如实记录","answer":"根分区211G已用142G（71%）……","tool_score":85,"self_score":90}'
 )
 
 
@@ -53,6 +57,16 @@ def calc_conformity(path_score: int, tool_score: int, self_score: int, tool_mode
     if tool_mode:
         return round((path_score + tool_score + self_score) / 3)
     return round((path_score + self_score) / 2)
+
+
+def _degenerate(out: COut, tool_mode: bool) -> bool:
+    if len(out.answer.strip()) < 20:
+        return True
+    if len(out.analysis.strip()) < 10:
+        return True
+    if tool_mode and out.tool_score <= 0:
+        return True
+    return False
 
 
 def collect_capability_notes(exec_results: list[ExecResult], plan_res: PlanResult | None) -> list[str]:
@@ -119,6 +133,18 @@ def _assemble(restated: str, analysis: str, answer: str, cr: ComposeResult) -> s
     return f"【问题】{restated}\n【分析与工具调用】{analysis}\n【回答】{answer}\n【符合度】{fit}"
 
 
+def build_analysis_header(u: UOut, plan_res: PlanResult | None, exec_results: list[ExecResult]) -> str:
+    paths = "、".join(f"{p.path}({p.conformity}%)" for p in u.paths) or "无"
+    header = f"路径：{paths}"
+    if exec_results:
+        header += "；工具：" + "、".join(r.cmd for r in exec_results[:5])
+    elif plan_res is not None and plan_res.blocked:
+        header += "；工具：规划命令全部被拦截"
+    else:
+        header += "；无工具调用"
+    return header
+
+
 def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: list[ExecResult],
             *, index: TreeIndex, client=None) -> ComposeResult:
     client = client or make_client()
@@ -127,15 +153,27 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
     tool_mode = bool(exec_results)
     notes = collect_capability_notes(exec_results, plan_res)
     degraded = False
+    header = build_analysis_header(u, plan_res, exec_results)
 
     try:
-        out = chat_structured(COut, SYSTEM_C, build_user_c(question, u, plan_res, exec_results, index), client=client)
-        analysis, answer = out.analysis.strip(), out.answer.strip()
+        user_msg = build_user_c(question, u, plan_res, exec_results, index)
+        out: COut | None = None
+        for attempt in range(2):
+            out = chat_structured(COut, SYSTEM_C, user_msg, client=client)
+            if not _degenerate(out, tool_mode):
+                break
+            user_msg += "\n\n注意：上一次输出的answer过短或analysis截断（语法约束下的退化输出）。请完整组织answer（数句以上）与analysis，不得只给极简片段。"
+            out = None
+        if out is None:
+            raise LLMError("输出退化（answer过短/analysis截断）")
+        narrative = out.analysis.strip()
+        analysis = f"{header}。{narrative}" if narrative else header
+        answer = out.answer.strip()
         tool_score = _clamp(out.tool_score) if tool_mode else 0
         self_score = _clamp(out.self_score)
     except LLMError:
         degraded = True
-        analysis = "组织模块LLM调用失败，降级为原始工具输出拼接"
+        analysis = f"{header}。组织模块LLM调用失败，降级为原始工具输出拼接"
         ok_parts = [f"{r.cmd}:\n{r.output}" for r in exec_results if r.status == "ok" and r.output.strip()]
         answer = "\n".join(ok_parts) if ok_parts else "（工具无有效输出）"
         tool_score = 0 if not tool_mode else _clamp(round(100 * sum(1 for r in exec_results if r.status == "ok") / len(exec_results)))

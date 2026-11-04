@@ -36,6 +36,7 @@ class TestChatStructured(unittest.TestCase):
         out = chat_structured(Demo, "sys", "usr", client=c)
         self.assertEqual(out.a, 42)
         self.assertEqual(c.calls, 1)
+        self.assertEqual(c.last_kwargs["options"]["num_predict"], 2048)
 
     def test_retry_then_success(self):
         c = FakeClient(["not json", '{"a": 7}'])

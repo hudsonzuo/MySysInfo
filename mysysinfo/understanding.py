@@ -65,15 +65,56 @@ def _seg_variants(seg: str) -> list[str]:
     return vars_
 
 
+def _nospace(s: str) -> str:
+    return re.sub(r"\s+", "", s)
+
+
+def _kw_score(question_ns: str, path: str) -> int:
+    s = 0
+    for seg in path.split("/"):
+        for v in _seg_variants(seg):
+            v_ns = _nospace(v)
+            if len(v_ns) >= 2 and v_ns in question_ns:
+                s += len(v_ns)
+    return s
+
+
+def _owned_terms(path: str, index: TreeIndex) -> set[str]:
+    owned = set()
+    for seg in path.split("/"):
+        for v in _seg_variants(seg):
+            v_ns = _nospace(v)
+            if len(v_ns) >= 2:
+                owned.add(v_ns)
+    for t in index.key_terms(path):
+        t_ns = _nospace(t)
+        if len(t_ns) >= 2:
+            owned.add(t_ns)
+    return owned
+
+
+def _maximal_terms(question_ns: str, index: TreeIndex) -> list[str]:
+    present: set[str] = set()
+    for p in index.paths:
+        for t in _owned_terms(p, index):
+            if t in question_ns:
+                present.add(t)
+    return [t for t in present if not any(t != o and t in o for o in present)]
+
+
+def _path_evidence(question_ns: str, path: str, index: TreeIndex, maximal: list[str] | None = None) -> int:
+    if maximal is None:
+        maximal = _maximal_terms(question_ns, index)
+    owned = _owned_terms(path, index)
+    return sum(len(t) for t in maximal if t in owned)
+
+
 def keyword_fallback(question: str, index: TreeIndex) -> list[PathScore]:
+    qns = _nospace(question)
+    maximal = _maximal_terms(qns, index)
     scored = []
     for p in sorted(index.paths):
-        s = sum(
-            len(v)
-            for seg in p.split("/")
-            for v in _seg_variants(seg)
-            if len(v) >= 2 and v in question
-        )
+        s = _path_evidence(qns, p, index, maximal)
         if s > 0:
             scored.append((-s, p))
     scored.sort()
@@ -112,6 +153,15 @@ def _normalize(out: UOut, index: TreeIndex, question: str) -> UOut:
         )
         if len(paths) == MAX_PATHS:
             break
+    qns = _nospace(question)
+    maximal = _maximal_terms(qns, index)
+    if len(paths) > 1:
+        paths.sort(key=lambda p: -_path_evidence(qns, p.path, index, maximal))
+    if paths and max((_path_evidence(qns, p.path, index, maximal) for p in paths), default=0) == 0:
+        kw = keyword_fallback(question, index)
+        if kw and _path_evidence(qns, kw[0].path, index, maximal) >= 4 and kw[0].path != paths[0].path:
+            seen_kw = {k.path for k in kw}
+            paths = (kw + [p for p in paths if p.path not in seen_kw])[:MAX_PATHS]
     out.paths = paths
     if out.domain == "in" and not paths:
         fb = keyword_fallback(question, index)
@@ -121,7 +171,13 @@ def _normalize(out: UOut, index: TreeIndex, question: str) -> UOut:
             out.domain = "out"
             out.expected_kids = []
     if out.domain == "out":
-        out.paths = []
+        kw = keyword_fallback(question, index)
+        if kw and _path_evidence(qns, kw[0].path, index, maximal) >= 3:
+            out.domain = "in"
+            out.paths = kw
+            out.expected_kids = []
+        else:
+            out.paths = []
     return out
 
 

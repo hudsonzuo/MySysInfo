@@ -80,6 +80,23 @@ class TestTreeIndex(unittest.TestCase):
         self.assertIsNone(self.idx.read_leaf("bootup-系统启动"))
         self.assertIsNone(self.idx.read_leaf("不存在"))
 
+    def test_keys_md_loaded_and_enumerated(self):
+        kd = self.root / "bootup-系统启动" / "07-用户会话阶段" / "XDG自启动"
+        kd.mkdir(parents=True)
+        (kd / "README.md").write_text("# XDG", encoding="utf-8")
+        (kd / "keys.md").write_text(
+            "keys: 输入法, fcitx5, ibus\n"
+            "alias: 输入服务\n"
+            "scope: 回答自启动清单\n"
+            "not: 键盘/鼠标（→ 硬件/输入）\n",
+            encoding="utf-8",
+        )
+        idx = TreeIndex(self.root)
+        self.assertEqual(idx.key_terms("bootup-系统启动/07-用户会话阶段/XDG自启动"),
+                         ["输入法", "fcitx5", "ibus", "输入服务"])
+        self.assertIn("【输入法/fcitx5/ibus/输入服务】", idx.listing_for_llm())
+        self.assertEqual(idx.key_terms("net-网络/通达检查"), [])
+
     def test_listing_for_llm(self):
         listing = self.idx.listing_for_llm()
         self.assertIn("[一级/二级节点]", listing)

@@ -1,0 +1,4 @@
+keys: grub, grub.cfg, grub-mkconfig, /etc/default/grub, menuentry, GRUB_CMDLINE_LINUX, grub-install
+alias: grub配置, grub残留
+scope: 本节点回答：grub 残留安装实况（非当前引导器、grub.cfg 双轨同步更新、链式加载同一 UKI）与 grub 体系配置法
+not: 当前引导链（→ 同目录/systemd-boot）；grub 的安全启动机制（→ 同目录/grub/安全启动）

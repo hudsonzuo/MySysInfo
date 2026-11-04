@@ -17,7 +17,7 @@ from mysysinfo.treeindex import TreeIndex
 from mysysinfo.understanding import PathScore, UOut
 
 
-def cjson(analysis="分析过程", answer="回答内容", tool=90, self_s=85):
+def cjson(analysis="分析：定位路径并执行命令，过程顺利", answer="回答：根据实测输出归纳出的完整结论内容。", tool=90, self_s=85):
     return f'{{"analysis":"{analysis}","answer":"{answer}","tool_score":{tool},"self_score":{self_s}}}'
 
 
@@ -41,6 +41,28 @@ class TestCompose(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_degenerate_answer_retried_then_recovered(self):
+        c = FakeClient([
+            cjson(analysis="ps aux --sort=-%cpu | head -n 10 | awk '{print $2,", answer="CPU:", tool=90, self_s=85),
+            cjson(answer="完整回答" * 10, tool=90, self_s=85),
+        ])
+        u = uout([("health-系统健康/资源占用", 88, True)])
+        cr = compose("资源占用", u, None, [ok_result()], index=self.idx, client=c)
+        self.assertEqual(c.calls, 2)
+        self.assertFalse(cr.degraded)
+        self.assertIn("完整回答", cr.reply)
+
+    def test_degenerate_answer_falls_back(self):
+        c = FakeClient([
+            cjson(analysis="截", answer="CPU:", tool=90, self_s=85),
+            cjson(analysis="又截", answer="短", tool=90, self_s=85),
+        ])
+        u = uout([("health-系统健康/资源占用", 88, True)])
+        cr = compose("资源占用", u, None, [ok_result("free -h", "16Gi total")], index=self.idx, client=c)
+        self.assertEqual(c.calls, 2)
+        self.assertTrue(cr.degraded)
+        self.assertIn("16Gi total", cr.reply)
+
     def test_four_sections_and_conformity(self):
         c = FakeClient([cjson(tool=90, self_s=85)])
         u = uout([("health-系统健康/资源占用", 80, True)])
@@ -49,6 +71,31 @@ class TestCompose(unittest.TestCase):
             self.assertIn(mark, cr.reply)
         self.assertEqual(cr.conformity, round((80 + 90 + 85) / 3))
         self.assertIn("路径80 + 工具90 + 自评85", cr.reply)
+
+    def test_analysis_header_assembled_by_code(self):
+        c = FakeClient([cjson(analysis="free -h成功获取占用")])
+        u = uout([("health-系统健康/资源占用", 80, True), ("net-网络", 70, True)])
+        cr = compose("内存", u, None, [ok_result("free -h"), ok_result("uptime")], index=self.idx, client=c)
+        self.assertTrue(cr.analysis.startswith("路径：health-系统健康/资源占用(80%)、net-网络(70%)；工具：free -h、uptime。"))
+        self.assertIn("free -h成功获取占用", cr.analysis)
+
+    def test_analysis_header_knowledge_mode_and_blocked(self):
+        c = FakeClient([cjson(analysis="依据参考知识回答", tool=0, self_s=80)])
+        u = uout([("pam-授权管理/PAM/四类阶段", 90, False)])
+        cr = compose("PAM阶段", u, None, [], index=self.idx, client=c)
+        self.assertIn("路径：pam-授权管理/PAM/四类阶段(90%)；无工具调用", cr.analysis)
+
+        c2 = FakeClient([cjson(analysis="说明拦截情况", tool=0, self_s=60)])
+        plan = PlanResult(commands=[], blocked=[("rm -rf /tmp", "禁用命令 rm")])
+        cr2 = compose("清理", uout([("net-网络", 80, True)]), plan, [], index=self.idx, client=c2)
+        self.assertIn("工具：规划命令全部被拦截", cr2.analysis)
+
+    def test_degraded_analysis_keeps_header(self):
+        c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x")])
+        u = uout([("net-网络/通达检查", 80, True)])
+        cr = compose("网络", u, None, [ok_result("free -h", "16Gi")], index=self.idx, client=c)
+        self.assertTrue(cr.analysis.startswith("路径：net-网络/通达检查(80%)；工具：free -h。"))
+        self.assertIn("降级", cr.analysis)
 
     def test_path_score_averaged(self):
         c = FakeClient([cjson(tool=90, self_s=85)])
@@ -65,7 +112,7 @@ class TestCompose(unittest.TestCase):
         self.assertEqual(cr.self_score, 0)
 
     def test_non_leaf_two_term_formula(self):
-        c = FakeClient([cjson(answer="知识性回答", tool=0, self_s=80)])
+        c = FakeClient([cjson(answer="知识性回答：四类阶段的完整说明内容在此。", tool=0, self_s=80)])
         u = uout([("pam-授权管理/PAM/四类阶段", 90, False)])
         cr = compose("PAM阶段", u, None, [], index=self.idx, client=c)
         self.assertFalse(cr.tool_mode)

@@ -1,0 +1,4 @@
+keys: initramfs, switch_root, dracut, genkernel, mkinitcpio, rd.break, 早期用户空间, LUKS, rdinit, VFS
+alias: 内存根, 临时根, initrd阶段
+scope: 本节点回答：早期用户空间阶段——/init 挂真实根与 switch_root 交棒、生成工具族、VFS panic 与 rd.break 紧急排查
+not: initramfs 静态构成（→ OS-基础信息/initramfs）；上一阶段见 03-内核阶段

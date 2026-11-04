@@ -23,7 +23,7 @@ def pjson(cmds):
 
 
 def cjson(tool=90, self_s=85):
-    return f'{{"analysis":"a","answer":"ans","tool_score":{tool},"self_score":{self_s}}}'
+    return f'{{"analysis":"分析：定位路径并执行命令","answer":"回答内容：根据实测输出归纳出的完整结论如下。","tool_score":{tool},"self_score":{self_s}}}'
 
 
 class TestAgent(unittest.TestCase):
@@ -45,7 +45,7 @@ class TestAgent(unittest.TestCase):
         ag = Agent(index=self.idx, client=c)
         cr = ag.chat("网络通不通")
         self.assertEqual(c.calls, 3)
-        self.assertIn("【回答】ans", cr.reply)
+        self.assertIn("【回答】回答内容：根据实测输出归纳出的完整结论如下。", cr.reply)
         self.assertEqual(cr.conformity, round((90 + 90 + 85) / 3))
         self.assertTrue(cr.tool_mode)
 

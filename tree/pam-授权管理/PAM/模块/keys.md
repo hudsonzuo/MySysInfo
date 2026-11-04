@@ -1,0 +1,4 @@
+keys: 模块, pam_unix, pam_faillock, pam_passwdqc, pam_limits, unix_chkpwd, /etc/security, man pam
+alias: pam模块, 模块清单, helper
+scope: 本节点回答：pam_*.so 模块理解框架（六步读法、helper 机制）与本机在用清单及各自配置文件
+not: 谁在调用（→ 同目录/../本机栈剖析）；faillock 与锁定排查（→ 同目录/../../账户/锁定）

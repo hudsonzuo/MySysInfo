@@ -40,7 +40,7 @@ class TestUnderstand(unittest.TestCase):
     def test_correction_applied(self):
         c = FakeClient([ujson(paths=[("bootup-系统启动/图形登录", 80, True)])])
         out = understand("图形登录怎么配置", self.idx, client=c)
-        self.assertEqual(out.paths[0].path, "bootup-系统启动")
+        self.assertEqual(out.paths[0].path, "bootup-系统启动/06-login阶段/图形登录")
 
     def test_invalid_path_dropped(self):
         c = FakeClient([ujson(paths=[("不存在路径", 90, True), ("OS-基础信息", 70, False)])])
@@ -153,6 +153,42 @@ class TestKeywordFallback(unittest.TestCase):
 
     def test_no_hit_empty(self):
         self.assertEqual(keyword_fallback("随便聊聊", self.idx), [])
+
+    def test_keyword_match_ignores_whitespace(self):
+        (self.root / "bootup-系统启动" / "07-用户会话阶段" / "XDG自启动").mkdir(parents=True)
+        (self.root / "bootup-系统启动" / "07-用户会话阶段" / "XDG自启动" / "README.md").write_text("# XDG", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        hits = keyword_fallback("XDG 自启动有哪些项？", idx)
+        self.assertEqual(hits[0].path, "bootup-系统启动/07-用户会话阶段/XDG自启动")
+
+    def test_keys_md_rescues_out_of_domain(self):
+        kd = self.root / "bootup-系统启动" / "07-用户会话阶段" / "XDG自启动"
+        kd.mkdir(parents=True)
+        (kd / "README.md").write_text("# XDG", encoding="utf-8")
+        (kd / "keys.md").write_text("keys: 输入法, fcitx5\nalias: 输入服务\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        c = FakeClient([ujson(domain="out")])
+        out = understand("输入法状态正常吗？", idx, client=c)
+        self.assertEqual(out.domain, "in")
+        self.assertEqual(out.paths[0].path, "bootup-系统启动/07-用户会话阶段/XDG自启动")
+        self.assertEqual(out.paths[0].conformity, 60)
+
+    def test_out_of_domain_without_keys_stays_out(self):
+        c = FakeClient([ujson(domain="out")])
+        out = understand("帮我订一张机票", self.idx, client=c)
+        self.assertEqual(out.domain, "out")
+        self.assertEqual(out.paths, [])
+
+    def test_keyword_crosscheck_replaces_zero_evidence_llm_path(self):
+        c = FakeClient([ujson(paths=[("OS-基础信息", 88, True)])])
+        out = understand("通达 检查怎么做", self.idx, client=c)
+        self.assertEqual(out.paths[0].path, "net-网络/通达检查")
+
+    def test_keyword_crosscheck_keeps_evidence_path(self):
+        c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)])])
+        out = understand("通达检查怎么做", self.idx, client=c)
+        self.assertEqual(out.paths[0].path, "net-网络/通达检查")
+        self.assertEqual(out.paths[0].conformity, 90)
 
 
 if __name__ == "__main__":

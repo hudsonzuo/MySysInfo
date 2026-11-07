@@ -1,4 +1,6 @@
-keys: 资源占用, free, ps, uptime, iostat, pidstat, vmstat, load average, available, 热点
-alias: 占用高不高, 机器慢, 内存够用吗, 卡顿
+subject: 进程
+alias: 热点, 占用高不高, 机器慢, 内存够用吗, 卡顿
+keys: free, ps, uptime, iostat, pidstat, vmstat, available, load average
+route: 内存机制本体→bootup-系统启动/03-内核阶段/内存管理; 端口视角→net-网络/端口与负载
 scope: 本节点回答：四维资源读数与热点定位（进程/CPU-IO/内存工具矩阵、load 与 available 判读基准、"卡"的分诊）
 not: 内存机制本体（→ bootup-系统启动/03-内核阶段/内存管理）；端口视角（→ net-网络/端口与负载）

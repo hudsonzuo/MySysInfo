@@ -3,15 +3,23 @@ import re
 
 from . import config
 
-KEY_FIELDS = ("keys", "alias", "scope", "not")
+KEY_FIELDS = ("subject", "intent", "keys", "alias", "route", "scope", "not")
+LIST_FIELDS = ("subject", "intent", "keys", "alias")
+_SENT_BREAK = "。；;，,"
 
 
 def _nospace(s: str) -> str:
     return re.sub(r"\s+", "", s)
 
 
+def _split_list(val: str) -> list[str]:
+    if not val:
+        return []
+    return [v.strip() for v in val.replace("，", ",").split(",") if v.strip()]
+
+
 def _parse_keys(text: str) -> dict:
-    info: dict = {"keys": [], "alias": [], "scope": "", "not": ""}
+    info: dict = {f: ([] if f in LIST_FIELDS else "") for f in KEY_FIELDS}
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -19,12 +27,34 @@ def _parse_keys(text: str) -> dict:
         for f in KEY_FIELDS:
             if line.startswith(f + ":"):
                 val = line.split(":", 1)[1].strip()
-                if f in ("keys", "alias"):
-                    info[f] = [v.strip() for v in val.split(",") if v.strip()]
-                else:
-                    info[f] = val
+                info[f] = _split_list(val) if f in LIST_FIELDS else val
                 break
     return info
+
+
+def parse_route_field(route: str) -> list[tuple[str, str]]:
+    """route: 短语→绝对路径; 短语2→路径2 → [(短语, 路径), ...]。"""
+    out: list[tuple[str, str]] = []
+    for part in route.split(";"):
+        part = part.strip()
+        if not part or "→" not in part:
+            continue
+        phrase, target = part.rsplit("→", 1)
+        phrase, target = phrase.strip(), target.strip()
+        if phrase and target:
+            out.append((phrase, target))
+    return out
+
+
+def clip_sentence(text: str, limit: int) -> str:
+    """按完整句边界截断（D6-K1：不再拦腰截断；无句界时省略号收尾）。"""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    pos = max(cut.rfind(ch) for ch in _SENT_BREAK)
+    if pos >= limit // 2:
+        return cut[: pos + 1]
+    return cut + "…"
 
 
 class TreeIndex:
@@ -33,12 +63,16 @@ class TreeIndex:
         self.paths: set[str] = set()
         self.leaves: set[str] = set()
         self.key_info: dict[str, dict] = {}
+        self.routes: dict[str, list[tuple[str, str]]] = {}
+        self.route_errors: list[tuple[str, str, str]] = []
         self.load()
 
     def load(self) -> None:
         self.paths.clear()
         self.leaves.clear()
         self.key_info.clear()
+        self.routes.clear()
+        self.route_errors.clear()
         if not self.root.is_dir():
             return
         for p in self.root.rglob("*"):
@@ -55,13 +89,15 @@ class TreeIndex:
             kf = p / "keys.md"
             if kf.is_file():
                 try:
-                    self.key_info[rel] = _parse_keys(kf.read_text(encoding="utf-8"))
+                    self.key_info[rel] = _parse_keys(kf.read_text(encoding="utf-8", errors="replace"))
                 except OSError:
                     pass
-
-    def key_terms(self, path: str) -> list[str]:
-        info = self.key_info.get(path, {})
-        return list(info.get("keys", [])) + list(info.get("alias", []))
+        for rel, info in self.key_info.items():
+            entries = parse_route_field(info.get("route", ""))
+            self.routes[rel] = entries
+            for phrase, target in entries:
+                if target not in self.paths:
+                    self.route_errors.append((rel, phrase, target))
 
     def has(self, path: str) -> bool:
         return path in self.paths
@@ -94,6 +130,35 @@ class TreeIndex:
         except OSError:
             return None
 
+    def terms_by_class(self, path: str) -> dict[str, list[str]]:
+        info = self.key_info.get(path, {})
+        return {f: list(info.get(f, [])) for f in LIST_FIELDS}
+
+    def key_terms(self, path: str) -> list[str]:
+        """全部词表词元（证据用）：subject+intent+alias+keys（人话词优先，工具词殿后）。"""
+        tc = self.terms_by_class(path)
+        return tc["subject"] + tc["intent"] + tc["alias"] + tc["keys"]
+
+    def listing_terms(self, path: str) -> list[str]:
+        """listing（直选段）词元：工具词退出（D6-K3），人话词优先。"""
+        tc = self.terms_by_class(path)
+        return tc["subject"] + tc["intent"] + tc["alias"]
+
+    def route_entries(self, path: str) -> list[tuple[str, str]]:
+        return list(self.routes.get(path, []))
+
+    def candidate_brief(self, path: str) -> str:
+        """精排段候选卡片：词元摘要 + scope/not 全文（无截断，D4'/D5）。"""
+        info = self.key_info.get(path, {})
+        words = self.listing_terms(path)
+        head = path + (f" 【{'/'.join(words[:4])}】" if words else "")
+        lines = [head]
+        if info.get("scope"):
+            lines.append(f"◇{info['scope']}")
+        if info.get("not"):
+            lines.append(f"✗{info['not']}")
+        return "\n".join(lines)
+
     def listing_for_llm(self, question: str | None = None) -> str:
         lines = ["[一级/二级节点]"]
         for p in sorted(self.paths):
@@ -103,7 +168,7 @@ class TreeIndex:
         lines.append("[叶子路径（含README，可通过工具命令查证）]")
         q_ns = _nospace(question) if question else None
         for i, p in enumerate(sorted(self.leaves), 1):
-            terms = self.key_terms(p)
+            terms = self.listing_terms(p)
             hits: list[str] = []
             if q_ns and terms:
                 hits = [t for t in terms if len(_nospace(t)) >= 2 and _nospace(t) in q_ns]
@@ -115,8 +180,8 @@ class TreeIndex:
                 scope = info.get("scope", "")
                 not_ = info.get("not", "")
                 if scope:
-                    suffix += f" ◇{scope[:40]}"
+                    suffix += f" ◇{clip_sentence(scope, 40)}"
                 if not_:
-                    suffix += f" ✗{not_[:30]}"
+                    suffix += f" ✗{clip_sentence(not_, 30)}"
             lines.append(f"{i}. {p}{suffix}")
         return "\n".join(lines)

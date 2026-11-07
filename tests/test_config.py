@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from mysysinfo import config
 
@@ -27,6 +28,20 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(config.MAX_TREE_DEPTH, 8)
         self.assertEqual(config.MAX_COMMANDS_PER_TURN, 5)
         self.assertEqual(config.DEFAULT_TTL_DAYS, 30)
+
+    def test_debug_on_matches_function_name(self):
+        with mock.patch.object(config, "DEBUG", "run"):
+            self.assertTrue(config.debug_on("run"))
+            self.assertFalse(config.debug_on("_recall"))
+        with mock.patch.object(config, "DEBUG", "_recall"):
+            self.assertFalse(config.debug_on("run"))
+            self.assertTrue(config.debug_on("_recall"))
+
+    def test_debug_off_when_unset_or_mismatch(self):
+        for val in ("", "1", "true"):
+            with mock.patch.object(config, "DEBUG", val):
+                self.assertFalse(config.debug_on("run"))
+                self.assertFalse(config.debug_on("_recall"))
 
 
 if __name__ == "__main__":

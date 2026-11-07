@@ -1,8 +1,10 @@
 from typing import Literal
 import re
+import sys
 
 from pydantic import BaseModel
 
+from . import config
 from .llm import LLMError, chat_structured, make_client
 from .treeindex import TreeIndex
 
@@ -97,6 +99,10 @@ def build_user_r(question: str, candidates: list[str], index: TreeIndex) -> str:
         f"{i}. {index.candidate_brief(p)}" for i, p in enumerate(candidates, 1)
     )
     return f"用户提问：{question}\n\n候选节点卡片：\n{cards}"
+
+
+def _dbg(msg: str) -> None:
+    print(f"[understanding] {msg}", file=sys.stderr, flush=True)
 
 
 def _clamp(n: int) -> int:
@@ -224,16 +230,22 @@ def _normalize_paths(raw: list[PathScore], index: TreeIndex) -> list[PathScore]:
     return out
 
 
-def _recall(question: str, index: TreeIndex, direct_paths: list[str]) -> list[str]:
+def _recall(question: str, index: TreeIndex, direct_paths: list[str], *,
+            debug: bool | None = None) -> list[str]:
     """三路并集 → 候选池 top-8（D4'）：LLM直选 ∪ 关键词证据 ∪ subject/intent 直命中。"""
+    debug = config.debug_on("_recall") if debug is None else debug
     qns = _nospace(question)
     maximal = _maximal_terms(qns, index)
+    if debug:
+        _dbg(f"_recall: question={question!r} maximal={maximal}")
     scored: list[tuple[int, str]] = []
     for p in sorted(index.paths):
         s = _path_evidence(qns, p, index, maximal)
         if s > 0:
             scored.append((-s, p))
     r1 = [p for _, p in sorted(scored)][:5]
+    if debug:
+        _dbg(f"路1 词证 top5: {[(p, -s) for s, p in sorted(scored)[:5]]}")
     hits: list[tuple[int, str]] = []
     for p in sorted(index.paths):
         tc = index.terms_by_class(p)
@@ -245,6 +257,8 @@ def _recall(question: str, index: TreeIndex, direct_paths: list[str]) -> list[st
         if h:
             hits.append((-h, p))
     r2 = [p for _, p in sorted(hits)][:5]
+    if debug:
+        _dbg(f"路2 直命中 top5: {[(p, -h) for h, p in sorted(hits)[:5]]}")
     out: list[str] = []
     seen: set[str] = set()
     for p in list(direct_paths) + r1 + r2:
@@ -253,6 +267,8 @@ def _recall(question: str, index: TreeIndex, direct_paths: list[str]) -> list[st
             out.append(p)
         if len(out) >= MAX_CANDIDATES:
             break
+    if debug:
+        _dbg(f"候选池: {out}")
     return out
 
 

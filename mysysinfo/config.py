@@ -3,7 +3,11 @@ from pathlib import Path
 
 MODEL = "qwen2.5-3B"
 OLLAMA_HOST = "http://localhost:11434"
-DEBUG = bool(os.environ.get("MYSYSINFO_DEBUG", ""))
+DEBUG = os.environ.get("MYSYSINFO_DEBUG", "").strip()
+
+
+def debug_on(name: str) -> bool:
+    return DEBUG == name
 
 DATA_DIR = Path.home() / ".local" / "share" / "mysysinfo"
 SESSIONS_DIR = DATA_DIR / "sessions"

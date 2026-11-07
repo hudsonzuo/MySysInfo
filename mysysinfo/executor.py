@@ -199,7 +199,7 @@ def missing_bins(cmd: str) -> list[str]:
 
 def run(cmd: str, purpose: str = "", *, timeout_s: float | None = None, cap: int | None = None,
         debug: bool | None = None) -> ExecResult:
-    debug = config.DEBUG if debug is None else debug
+    debug = config.debug_on("run") if debug is None else debug
     if debug:
         _dbg(f"run: cmd={cmd!r} purpose={purpose!r} timeout_s={timeout_s} cap={cap}")
     ok, reason = static_check(cmd)

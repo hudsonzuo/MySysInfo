@@ -1,3 +1,5 @@
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -196,6 +198,24 @@ class TestUnderstand(unittest.TestCase):
         cands = _recall("无线网络基础配置", self.idx, ["net-网络/通达检查"])
         self.assertEqual(cands[0], "net-网络/通达检查")
         self.assertIn("net-网络/基础配置/无线", cands)
+
+    def test_recall_debug_on_prints_trace_to_stderr(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            _recall("无线网络基础配置", self.idx, ["net-网络/通达检查"], debug=True)
+        s = buf.getvalue()
+        self.assertIn("[understanding]", s)
+        self.assertIn("maximal=", s)
+        self.assertIn("路1 词证 top5:", s)
+        self.assertIn("路2 直命中 top5:", s)
+        self.assertIn("候选池:", s)
+        self.assertIn("net-网络/基础配置/无线", s)
+
+    def test_recall_debug_off_by_default(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            _recall("无线网络基础配置", self.idx, [])
+        self.assertEqual(buf.getvalue(), "")
 
 
 class TestKeywordFallback(unittest.TestCase):

@@ -1,3 +1,4 @@
+intent: 哪些, 状态
 alias: USB存储, 安装介质, U盘, 闪存盘, 启动盘
 keys: sdc, DTR30G2, iso9660, HFS+, PMAP
 route: 挂载运行态→bootup-系统启动/07-用户会话阶段/外设

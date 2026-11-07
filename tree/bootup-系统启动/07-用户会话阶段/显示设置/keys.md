@@ -1,3 +1,4 @@
+intent: 配置
 alias: 分辨率, 缩放, 旋转, 刷新率, 显示器设置, 屏幕设置, 屏幕分辨率, 高刷
 keys: kscreen-doctor, kscreen, HDMI, xrandr, DRM
 route: 显示器硬件与 EDID→floor-底层不变/硬件/显示; 图形栈驱动→bootup-系统启动/03-内核阶段/硬件驱起

@@ -1,4 +1,4 @@
-intent: 规格
+intent: 规格, 型号
 alias: 内存条, 槽位, 双通道, 内存条规格, 物理内存, 内存大小, 频率
 keys: DIMM, DDR4, lshw, MemTotal
 route: 内存管理机制→bootup-系统启动/03-内核阶段/内存管理; 容量与占用监控→health-系统健康/资源占用

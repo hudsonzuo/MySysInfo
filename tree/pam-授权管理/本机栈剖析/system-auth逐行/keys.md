@@ -1,3 +1,4 @@
+intent: 原理
 alias: 逐行拆解, 走栈预演, system-auth详解, 认证栈拆解, pam走栈
 keys: system-auth, pam_env, pam_faillock, preauth, authfail, pam_unix, yescrypt, use_authtok
 route: 控制位通用语法→pam-授权管理/PAM/控制位; 配置组织与九族分法→pam-授权管理/本机栈剖析

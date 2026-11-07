@@ -1,5 +1,5 @@
 subject: 磁盘
-intent: 水位
+intent: 剩余, 占用, 水位
 alias: 占用定位, 分层定位, 磁盘满, 空间不足, 磁盘用量, 还剩多少
 keys: df, du, /var/cache, distfiles, journalctl --disk-usage
 route: 挂载与分区静态→bootup-系统启动/05-init阶段/分区挂载; 文件归属反查→pkg-软件信息/大小与归属; 磁盘健康→health-系统健康/存储维护

@@ -1,3 +1,4 @@
+intent: 耗时, 原理
 alias: 内核阶段, 内核初始化, 内核启动过程, 启动时间线
 keys: start_kernel, dmesg, cmdline, root=, printk, SMP, systemd-analyze, journalctl -b -k, kernel panic
 route: 内核编译配置与启动参数静态面→OS-基础信息/内核

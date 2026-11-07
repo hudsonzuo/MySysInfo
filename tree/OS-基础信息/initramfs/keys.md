@@ -1,3 +1,4 @@
+intent: 原理
 alias: 微码, 内存镜像, initrd构成
 keys: UKI, dracut, ukify, kernel-install, lsinitrd, objcopy, uefi, .initrd
 route: 内核装载机制→OS-基础信息/initramfs/内核端; 挂真根的动态过程→bootup-系统启动/04-initramfs阶段

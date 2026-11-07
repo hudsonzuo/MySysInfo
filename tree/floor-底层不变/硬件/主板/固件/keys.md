@@ -1,3 +1,4 @@
+intent: 版本, 状态
 alias: 主板固件, bios版本, 固件升级
 keys: UEFI, BIOS, AMI, 1005, TPM2, firmware-setup, bios_version
 route: 启动项与 NVRAM→bootup-系统启动/01-固件阶段; Secure Boot 四密钥→OS-基础信息/引导器/systemd-boot/安全启动; 硬盘/U盘等外设固件→floor-底层不变/硬件/存储

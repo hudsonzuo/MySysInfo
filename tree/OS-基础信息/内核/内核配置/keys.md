@@ -1,3 +1,4 @@
+intent: 配置, 哪些
 alias: dist-kernel生成链, 编译选项, 内核选项
 keys: /proc/config.gz, zcat, CONFIG, IKCONFIG, gentoo-kernel, savedconfig, config.gz
 route: =m 清单→OS-基础信息/内核/内核模块; =y 清单→OS-基础信息/内核/内置功能

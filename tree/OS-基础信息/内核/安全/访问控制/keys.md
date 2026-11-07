@@ -1,3 +1,4 @@
+intent: 哪些, 状态
 alias: 强制访问控制, 沙箱
 keys: LSM, landlock, yama, seccomp, capability, ptrace_scope, SELinux, AppArmor, MAC
 route: 激活时序验证→bootup-系统启动/03-内核阶段/安全管理

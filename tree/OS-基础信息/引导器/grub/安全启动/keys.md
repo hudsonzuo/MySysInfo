@@ -1,3 +1,4 @@
+intent: 原理, 状态
 alias: grub安全启动, grub签名, MOK注册
 keys: shim, MOK, mokutil, sbat, BootHole, shim_lock, verified boot
 route: 本机安全启动状态与开启路径→OS-基础信息/引导器/systemd-boot/安全启动

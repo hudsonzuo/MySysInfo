@@ -1,3 +1,4 @@
+intent: 状态, 配置
 alias: grub配置, grub残留
 keys: grub.cfg, grub-mkconfig, /etc/default/grub, menuentry, GRUB_CMDLINE_LINUX, grub-install
 route: 当前引导链→OS-基础信息/引导器/systemd-boot; grub 的安全启动机制→OS-基础信息/引导器/grub/安全启动

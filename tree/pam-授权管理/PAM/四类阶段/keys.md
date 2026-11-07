@@ -1,3 +1,4 @@
+intent: 原理, 区别
 alias: 认证, 许可, pam四个阶段, pam阶段, pam四类
 keys: auth, account, password, session, setcred
 route: 各行成败汇总规则→pam-授权管理/PAM/控制位; 本机四段实例→pam-授权管理/本机栈剖析

@@ -1,3 +1,4 @@
+intent: 哪些
 alias: 数位板, 手写输入, 画板
 keys: Wacom, hid_uclogic, wacom
 route: 输入法的手写功能→bootup-系统启动/07-用户会话阶段/外设

@@ -1,3 +1,4 @@
+intent: 哪些, 原理
 alias: pam模块, 模块清单
 keys: pam_unix, pam_faillock, pam_passwdqc, pam_limits, unix_chkpwd, /etc/security, helper, man pam
 route: 谁在调用→pam-授权管理/本机栈剖析; faillock 与锁定排查→pam-授权管理/账户/锁定

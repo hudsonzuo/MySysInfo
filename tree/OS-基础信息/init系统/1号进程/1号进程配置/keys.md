@@ -1,3 +1,4 @@
+intent: 配置
 alias: systemd配置文件, 管理器配置
 keys: system.conf, journald.conf, logind.conf, /etc/systemd, drop-in
 route: 普通 unit 文件写法→OS-基础信息/init系统/服务接口/服务单元

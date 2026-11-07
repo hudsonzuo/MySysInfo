@@ -1,3 +1,4 @@
+intent: 原理, 耗时
 alias: 早期用户空间, 内存根, 临时根, initrd阶段
 keys: initramfs, switch_root, dracut, genkernel, mkinitcpio, rd.break, LUKS, rdinit, VFS
 route: initramfs 静态构成→OS-基础信息/initramfs

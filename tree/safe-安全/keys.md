@@ -1,3 +1,4 @@
+intent: 哪些, 状态
 alias: 安全, 态势, 应急响应, 严重度分级, 安全状况, 安全检查, 被入侵, 安全总览
 keys: chkrootkit, aide, faillock, glsa-check
 route: 认证与权限→pam-授权管理; 网络暴露面→net-网络

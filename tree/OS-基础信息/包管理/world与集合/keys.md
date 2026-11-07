@@ -1,3 +1,4 @@
+intent: 哪些, 区别
 alias: 自定义集合, world文件, 显式安装, 包集合
 keys: world, @world, @system, @selected, depclean, deselect, oneshot
 route: 安装清单查询→pkg-软件信息/已装清单

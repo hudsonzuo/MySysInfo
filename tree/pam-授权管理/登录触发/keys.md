@@ -1,3 +1,4 @@
+intent: 哪些, 原理
 alias: 触发点, 授权程序, 同名映射, 什么时候认证, 认证入口
 keys: other, libpam
 route: 登录时序→bootup-系统启动/06-login阶段

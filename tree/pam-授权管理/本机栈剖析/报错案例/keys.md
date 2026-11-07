@@ -1,3 +1,4 @@
+intent: 报错, 排查
 alias: pam排错, 登录报错, pam报错, 密钥环报错
 keys: gkr-pam, gnome-keyring, keyring, daemon control file, journalctl -b | grep pam
 route: keyring 自启动项→bootup-系统启动/07-用户会话阶段/XDG自启动; 栈的组织→pam-授权管理/本机栈剖析

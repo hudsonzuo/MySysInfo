@@ -1,3 +1,4 @@
+intent: 排查, 状态
 alias: 误报三查, rootkit检查, 中木马了吗, 后门
 keys: chkrootkit, INFECTED, rkhunter, bindshell, timer, volatility
 route: 行为面监测→safe-安全/行为审计

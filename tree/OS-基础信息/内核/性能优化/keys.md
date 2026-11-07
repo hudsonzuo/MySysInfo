@@ -1,3 +1,4 @@
+intent: 配置, 状态
 alias: IO调度器, 调优, 性能调优, cpu调度器
 keys: governor, performance, cpupower, swappiness, mq-deadline, EPP, turbostat
 route: sysctl 机制与变量清单→OS-基础信息/内核/配置变量; 资源占用监控→health-系统健康

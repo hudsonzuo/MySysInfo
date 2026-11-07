@@ -1,3 +1,4 @@
+intent: 状态, 配置
 alias: 过期, 哈希, 密码策略, 密码过期, 改密码, 密码质量
 keys: chage, PASS_MAX_DAYS, login.defs, yescrypt, passwdqc, passwd -S
 route: 改密动作的认证流程→pam-授权管理/PAM/四类阶段; 锁定→pam-授权管理/账户/锁定

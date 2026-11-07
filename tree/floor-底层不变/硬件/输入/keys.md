@@ -1,4 +1,5 @@
 subject: 键盘, 鼠标
+intent: 哪些
 alias: 手写板, 麦克风, 输入设备, 键鼠, 输入硬件
 keys: event, /proc/bus/input/devices, Semico, Rapoo
 route: 输入法→bootup-系统启动/07-用户会话阶段/外设; 输入法→bootup-系统启动/07-用户会话阶段/XDG自启动

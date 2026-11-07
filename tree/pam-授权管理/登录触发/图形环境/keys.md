@@ -1,3 +1,4 @@
+intent: 配置, 排查
 alias: 锁屏解锁, 桌面登录认证, 密码弹窗失败, 图形认证
 keys: sddm, keyring, kwallet, greeter, autologin, kde-fingerprint
 route: sddm 图形栈时序→bootup-系统启动/06-login阶段/图形登录; PAM 语法→pam-授权管理/PAM

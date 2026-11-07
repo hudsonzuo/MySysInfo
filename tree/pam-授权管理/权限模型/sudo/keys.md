@@ -1,3 +1,4 @@
+intent: 配置, 原理
 alias: 审计日志, 提权, sudo权限, 免密, 为什么不问密码
 keys: sudoers, visudo, wheel, NOPASSWD, env_reset, sudo -l, sudo -i
 route: su 与触发对比→pam-授权管理/登录触发/远程与提权; 认证栈→pam-授权管理/PAM

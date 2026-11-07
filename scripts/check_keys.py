@@ -17,6 +17,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent / "tree"
 ORDER = ["subject", "intent", "alias", "keys", "route", "scope", "not"]
 BARE_SUBJECTS = ["服务", "进程", "会话", "端口", "用户", "磁盘", "日志", "软件包"]
+# D5 受控意图词表（问式为主，供召回路2字面命中）
+INTENT_VOCAB = {
+    "哪些", "清单", "多少", "多大", "归属", "版本", "型号", "规格", "状态",
+    "占用", "水位", "剩余", "耗时", "开机耗时", "在跑", "开着", "正常吗",
+    "报错", "日志", "配置", "排查", "原理", "方法", "区别",
+}
 
 
 def nospace(s: str) -> str:
@@ -70,6 +76,13 @@ def main() -> int:
         for w in [t.strip() for t in fields.get("subject", "").replace("，", ",").split(",") if t.strip()]:
             if w in subject_owner:
                 subject_owner[w].add(node)
+        # R6 intent 全覆盖 + 受控词表
+        intents = [t.strip() for t in fields.get("intent", "").replace("，", ",").split(",") if t.strip()]
+        if not intents:
+            failures.append(f"R6 {node}: intent 为空")
+        for w in intents:
+            if w not in INTENT_VOCAB:
+                failures.append(f"R6 {node}: intent 词 {w!r} 不在受控词表")
         # R3 keys[0] 段名冗余
         keys = [t.strip() for t in fields.get("keys", "").replace("，", ",").split(",") if t.strip()]
         segs = seg_variants(node.split("/")[-1])

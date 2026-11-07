@@ -1,3 +1,4 @@
+intent: 配置, 哪些
 alias: 内核参数, 内核可调参数, 运行时参数
 keys: sysctl, /proc/sys, sysctl.d, swappiness, dmesg_restrict, kptr_restrict, vfs_cache_pressure, dirty_ratio
 route: 编译期配置→OS-基础信息/内核/内核配置; 性能调优主题→OS-基础信息/内核/性能优化

@@ -1,4 +1,5 @@
 subject: 防火墙
+intent: 哪些, 配置
 alias: 防火墙规则, 入站规则, 外面连不进来
 keys: nftables, nftables-load, rules-save, nft, nft list ruleset, policy drop
 route: 监听面盘点→net-网络/端口与负载; 安全运维总纲→safe-安全

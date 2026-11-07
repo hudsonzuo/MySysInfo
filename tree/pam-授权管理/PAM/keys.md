@@ -1,3 +1,4 @@
+intent: 原理
 alias: 四项, 可插拔认证, pam机制, 认证机制, pam是什么
 keys: pam.d, libpam, type, control, module
 route: 本机 41 份配置组织→pam-授权管理/本机栈剖析; 触发点全景→pam-授权管理/登录触发

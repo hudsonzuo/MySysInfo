@@ -1,3 +1,4 @@
+intent: 方法
 alias: 装软件, 卸载, 升级, 清理
 keys: emerge, --ask, --pretend, -uDN, depclean, --deselect, eclean-dist, dispatch-conf
 route: 找候选包→pkg-软件信息/检索

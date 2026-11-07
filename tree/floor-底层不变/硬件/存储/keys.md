@@ -1,3 +1,4 @@
+intent: 哪些, 多大
 alias: 块设备, 分区布局, 磁盘设备, 存储设备, 有几块盘
 keys: lsblk, sda, sdb, sdc, blkid, UUID
 route: 内存→floor-底层不变/硬件/存储/内存; 硬盘健康与 SMART→floor-底层不变/硬件/存储/硬盘; 挂载态→bootup-系统启动/05-init阶段/分区挂载

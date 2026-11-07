@@ -1,3 +1,4 @@
+intent: 配置, 原理
 alias: 默认ACL, 三身位限制, 单独授权, 指定用户权限, 同组进不去
 keys: getfacl, setfacl, mask, effective
 route: 基础 rwx→pam-授权管理/权限模型/DAC; 动作级授权→pam-授权管理/权限模型/polkit

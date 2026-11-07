@@ -1,3 +1,4 @@
+intent: 哪些, 配置
 alias: 环境分层, PID1环境, systemd环境
 keys: /proc/1/environ, DefaultEnvironment, system-environment-generators
 route: 服务单元内环境配置→OS-基础信息/init系统/服务接口/服务配置; cmdline 参数族→OS-基础信息/init系统/1号进程/kernel_parameters

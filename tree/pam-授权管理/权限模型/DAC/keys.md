@@ -1,3 +1,4 @@
+intent: 原理, 哪些
 alias: 文件权限, 读写执行, 属主, 权限位
 keys: rwx, chmod, chown, umask, setuid, setgid, sticky, namei
 route: 按用户细化授权→pam-授权管理/权限模型/ACL; 命令级提权→pam-授权管理/权限模型/sudo

@@ -1,3 +1,4 @@
+intent: 原理
 alias: systemd自身, init进程, 一号进程
 keys: PID1, switch_root, deserialize
 route: 服务 unit 构建与调校→OS-基础信息/init系统/服务接口; 本次启动实况→bootup-系统启动/05-init阶段

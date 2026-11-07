@@ -1,3 +1,4 @@
+intent: 状态, 方法
 alias: 基线, 完整性, 文件被改, 篡改检测, 完整性核对
 keys: aide, aide.db, --check, --init, added, changed, qfile
 route: 文件归属查询本体→pkg-软件信息/大小与归属; rootkit 扫描→safe-安全/防rootkit

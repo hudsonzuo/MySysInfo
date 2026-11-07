@@ -1,3 +1,4 @@
+intent: 配置
 alias: 编译选项, 编译参数
 keys: make.conf, -march=native, GENTOO_MIRRORS, MAKEOPTS, CFLAGS, MODULES_SIGN_KEY, L10N, makeconf
 route: USE 展开链→OS-基础信息/包管理/USE系统; 软件包查询→pkg-软件信息

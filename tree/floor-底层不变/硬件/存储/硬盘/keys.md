@@ -1,3 +1,4 @@
+intent: 型号, 状态
 alias: 通电时间, 磨损, 固件, 固态硬盘, 机械硬盘, 磁盘健康, 寿命
 keys: SMART, smartctl, sda, sdb, SSD, HDD
 route: 空间水位→health-系统健康/磁盘空间; 维护操作→health-系统健康/存储维护; 备份策略→safe-安全/数据备份

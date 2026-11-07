@@ -1,3 +1,4 @@
+intent: 配置, 方法
 alias: 服务启用, 开机自启, 服务覆盖
 keys: enable, alias, preset, drop-in, mask, Environment, set-property, .wants
 route: unit 文件怎么写→OS-基础信息/init系统/服务接口/服务单元; 运行态启停→bootup-系统启动/05-init阶段

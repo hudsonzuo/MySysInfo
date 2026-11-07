@@ -1,3 +1,4 @@
+intent: 哪些, 配置
 alias: 身份数据, 用户账户, 有哪些用户, 账户体系
 keys: /etc/passwd, /etc/group, /etc/shadow, uid, useradd, usermod
 route: 认证动作→pam-授权管理/PAM; 密码策略→pam-授权管理/账户/密码; 锁定排查→pam-授权管理/账户/锁定

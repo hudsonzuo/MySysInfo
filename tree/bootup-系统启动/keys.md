@@ -1,4 +1,4 @@
-intent: 开机耗时
+intent: 耗时, 排查, 开机耗时
 alias: 系统启动, 启动时间线, 启动阶段, 开机过程, 启动过程, 启动排查
 keys: systemd-analyze, journalctl -b
 route: 静态配置→OS-基础信息; 启动后监控→health-系统健康

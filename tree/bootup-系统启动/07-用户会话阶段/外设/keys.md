@@ -1,4 +1,5 @@
 subject: 蓝牙
+intent: 状态, 在跑
 alias: 打印, U盘挂载, 蓝牙服务, 打印机, 扫描仪
 keys: USB, udisks2, udisksctl, bluetoothctl, CUPS, libinput, lsusb, evtest
 route: 外设硬件本体→floor-底层不变/硬件; 设备枚举与驱动绑定→bootup-系统启动/03-内核阶段/硬件驱起

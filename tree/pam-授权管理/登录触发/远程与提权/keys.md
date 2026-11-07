@@ -1,3 +1,4 @@
+intent: 区别, 原理
 alias: 哲学差, 提权, 切root, sudo失败, 远程登录认证
 keys: su, sudo, sshd, runuser, sudoers, wheel, su -
 route: sudoers 规则细节→pam-授权管理/权限模型/sudo; sshd 网络面→net-网络

@@ -1,4 +1,5 @@
 subject: 会话
+intent: 哪些, 原理
 alias: 显示管理器, 登录阶段, 登录链路, 交互入口
 keys: sddm, getty, agetty, logind, loginctl, PAM, tty, autologin, seat
 route: PAM 栈细节→pam-授权管理

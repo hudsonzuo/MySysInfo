@@ -1,3 +1,4 @@
+intent: 哪些, 状态
 alias: 挂载点, 分区表, 自动挂载, 挂载状态
 keys: fstab, findmnt, lsblk, swapon, noatime, ext4, /efi, .mount, UUID
 route: 分区与文件系统布局静态面→floor-底层不变/硬件/存储; 磁盘健康→health-系统健康

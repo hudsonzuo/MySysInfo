@@ -1,4 +1,4 @@
-intent: 多大, 占多大空间, 文件归属
+intent: 多大, 归属, 哪些
 alias: 包含哪些文件, 属于哪个包
 keys: qsize, qlist, qfile, CONTENTS, equery size, equery files
 route: 磁盘空间治理大盘→health-系统健康/磁盘空间; 文件完整性审计→safe-安全/防篡改

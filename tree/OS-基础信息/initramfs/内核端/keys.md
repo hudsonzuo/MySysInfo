@@ -1,3 +1,4 @@
+intent: 原理
 alias: 微码, 装载流程, initramfs加载, 内核消化, 初始根文件系统
 keys: initrd, cpio, rootfs, systemd-stub, CONFIG_BLK_DEV_INITRD, LoadFile2, early cpio, exec /init
 route: dracut 生成机制与静态构成→OS-基础信息/initramfs

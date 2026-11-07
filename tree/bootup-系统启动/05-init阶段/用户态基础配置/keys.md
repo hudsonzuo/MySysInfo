@@ -1,3 +1,4 @@
+intent: 哪些, 状态
 alias: 时区, 主机名, 语言环境, 时间配置, 时钟
 keys: hostname, locale, RTC, timedatectl, hostnamectl, localectl, adjtime, NTP, Asia/Shanghai
 route: locale 可用集生成→OS-基础信息; NTP 网络侧→net-网络

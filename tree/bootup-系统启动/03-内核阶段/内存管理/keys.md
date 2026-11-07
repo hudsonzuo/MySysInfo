@@ -1,3 +1,4 @@
+intent: 原理, 状态
 alias: 内存分配器, 内存子系统, 透明大页, 内存读数
 keys: memblock, buddy, slab, swap, zswap, THP, OOM, free, /proc/meminfo, MemTotal
 route: 内存条硬件规格→floor-底层不变/硬件/存储/内存; 持续内存监控→health-系统健康

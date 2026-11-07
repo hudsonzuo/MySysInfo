@@ -1,4 +1,5 @@
 subject: 网络
+intent: 哪些, 状态
 alias: 通达, 监听面, 网络总览, 网络状态
 keys: CMCC-jtep, wlo1, 192.168.1.4, ip, nmcli, ss, ping
 route: 拉起时序→bootup-系统启动/05-init阶段/网络拉起; 网卡硬件→floor-底层不变/硬件/网络

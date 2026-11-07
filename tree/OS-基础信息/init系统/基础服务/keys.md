@@ -1,5 +1,5 @@
 subject: 服务, 守护进程
-intent: 运行态, 清单
+intent: 在跑, 哪些, 清单
 alias: 按需激活, 基础守护, 系统基础服务, 正在运行, 在跑, 哪些服务
 keys: sysinit, journald, udevd, sockets.target, tmpfiles, dracut-shutdown
 route: 服务失败排查→health-系统健康; 服务启动时序→bootup-系统启动/05-init阶段; 用户层自启→OS-基础信息/init系统/运行级别; 用户层自启→bootup-系统启动/05-init阶段/unit编排

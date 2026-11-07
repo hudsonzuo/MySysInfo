@@ -1,3 +1,4 @@
+intent: 哪些, 方法
 alias: 用户价值分类, 仓库分类, 软件分类, 电脑能干什么, 程序归类
 keys: Categories, media-video, app-editors
 route: 清单取数→pkg-软件信息/已装清单; 检索→pkg-软件信息/检索

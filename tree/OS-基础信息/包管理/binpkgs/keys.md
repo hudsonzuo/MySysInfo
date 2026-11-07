@@ -1,3 +1,4 @@
+intent: 配置, 状态
 alias: 二进制包, 预编译包
 keys: buildpkg, quickpkg, binhost, binrepos.conf, --getbinpkg, gpkg, binhost
 route: 软件查询→pkg-软件信息

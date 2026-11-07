@@ -1,3 +1,4 @@
+intent: 排查, 状态
 alias: shadow前缀, 防爆破, 登不上, 账户被锁, 为什么登不上, 被锁定了吗
 keys: faillock, unlock_time, passwd -l
 route: 密码过期→pam-授权管理/账户/密码; PAM 栈级排错→pam-授权管理/PAM

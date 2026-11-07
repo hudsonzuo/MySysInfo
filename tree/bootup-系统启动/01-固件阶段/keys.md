@@ -1,3 +1,4 @@
+intent: 耗时, 原理
 alias: 固件阶段, 开机自检, 启动项, 上电阶段
 keys: POST, UEFI, efibootmgr, NVRAM, BootOrder, shim, TPM2, ESP, BIOS, Secure Boot
 route: 固件与主板静态参数→floor-底层不变/硬件/主板; 下一阶段引导程序→bootup-系统启动/02-bootloader阶段

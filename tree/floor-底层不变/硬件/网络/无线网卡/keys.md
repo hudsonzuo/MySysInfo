@@ -1,3 +1,4 @@
+intent: 型号, 状态
 alias: 固件, wifi网卡, 无线网卡型号, wifi硬件
 keys: CNVi, AX201, WiFi6, iwlwifi, wlo1, 802.11
 route: 无线配置与信号→net-网络/基础配置/无线; 驱动绑定→OS-基础信息/内核/本机驱动

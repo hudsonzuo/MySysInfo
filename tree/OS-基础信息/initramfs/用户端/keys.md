@@ -1,3 +1,4 @@
+intent: 原理
 alias: 交棒, initramfs交棒, 切根, initrd用户态
 keys: /init, switch_root, deserialize, /run/initramfs, dracut-shutdown, root=
 route: dracut 生成→OS-基础信息/initramfs; 内核装载→OS-基础信息/initramfs/内核端; 时序排障→bootup-系统启动/04-initramfs阶段

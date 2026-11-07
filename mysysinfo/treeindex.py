@@ -148,11 +148,12 @@ class TreeIndex:
         return list(self.routes.get(path, []))
 
     def candidate_brief(self, path: str) -> str:
-        """精排段候选卡片：词元摘要 + scope/not 全文（无截断，D4'/D5）。"""
+        """精排段候选卡片：路径独占首行（防 LLM 整行照抄），scope/not 全文（无截断，D4'/D5）。"""
         info = self.key_info.get(path, {})
         words = self.listing_terms(path)
-        head = path + (f" 【{'/'.join(words[:4])}】" if words else "")
-        lines = [head]
+        lines = [f"路径：{path}"]
+        if words:
+            lines.append(f"词元：【{'/'.join(words[:4])}】")
         if info.get("scope"):
             lines.append(f"◇{info['scope']}")
         if info.get("not"):

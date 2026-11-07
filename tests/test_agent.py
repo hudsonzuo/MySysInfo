@@ -17,6 +17,11 @@ def ujson(restated="r", domain="in", paths=(), kids=()):
     return f'{{"restated":"{restated}","domain":"{domain}","paths":[{items}],"expected_kids":[{kids_s}]}}'
 
 
+def rjson(paths=()):
+    items = ",".join(f'{{"path":"{p}","conformity":{c}}}' for p, c in paths)
+    return f'{{"paths":[{items}]}}'
+
+
 def pjson(cmds):
     items = ",".join(f'{{"cmd":"{c}","purpose":"{p}"}}' for c, p in cmds)
     return f'{{"commands":[{items}]}}'
@@ -39,12 +44,13 @@ class TestAgent(unittest.TestCase):
     def test_leaf_pipeline(self):
         c = FakeClient([
             ujson(paths=[("net-网络/通达检查", 90, True)]),
+            rjson(paths=[("net-网络/通达检查", 90)]),
             pjson([("echo hello", "探测")]),
             cjson(tool=90, self_s=85),
         ])
         ag = Agent(index=self.idx, client=c)
         cr = ag.chat("网络通不通")
-        self.assertEqual(c.calls, 3)
+        self.assertEqual(c.calls, 4)
         self.assertIn("【回答】回答内容：根据实测输出归纳出的完整结论如下。", cr.reply)
         self.assertEqual(cr.conformity, round((90 + 90 + 85) / 3))
         self.assertTrue(cr.tool_mode)
@@ -52,11 +58,12 @@ class TestAgent(unittest.TestCase):
     def test_non_leaf_skips_planner(self):
         c = FakeClient([
             ujson(paths=[("net-网络", 90, False)]),
+            rjson(paths=[("net-网络", 90)]),
             cjson(tool=0, self_s=80),
         ])
         ag = Agent(index=self.idx, client=c)
         cr = ag.chat("网络有哪些方面")
-        self.assertEqual(c.calls, 2)
+        self.assertEqual(c.calls, 3)
         self.assertFalse(cr.tool_mode)
         self.assertEqual(cr.conformity, round((90 + 80) / 2))
 

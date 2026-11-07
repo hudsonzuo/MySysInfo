@@ -18,7 +18,7 @@ def ujson(restated="r", domain="in", paths=(), kids=()):
 
 
 def rjson(paths=()):
-    items = ",".join(f'{{"path":"{p}","conformity":{c}}}' for p, c in paths)
+    items = ",".join(f'{{"path":"{p}","conformity":{c},"leaf":{str(l).lower()}}}' for p, c, l in paths)
     return f'{{"paths":[{items}]}}'
 
 
@@ -44,7 +44,7 @@ class TestAgent(unittest.TestCase):
     def test_leaf_pipeline(self):
         c = FakeClient([
             ujson(paths=[("net-网络/通达检查", 90, True)]),
-            rjson(paths=[("net-网络/通达检查", 90)]),
+            rjson(paths=[("net-网络/通达检查", 90, True)]),
             pjson([("echo hello", "探测")]),
             cjson(tool=90, self_s=85),
         ])
@@ -58,7 +58,7 @@ class TestAgent(unittest.TestCase):
     def test_non_leaf_skips_planner(self):
         c = FakeClient([
             ujson(paths=[("net-网络", 90, False)]),
-            rjson(paths=[("net-网络", 90)]),
+            rjson(paths=[("net-网络", 90, False)]),
             cjson(tool=0, self_s=80),
         ])
         ag = Agent(index=self.idx, client=c)

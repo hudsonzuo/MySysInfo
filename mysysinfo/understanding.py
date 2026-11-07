@@ -48,7 +48,8 @@ SYSTEM_R = (
     "你是Linux系统信息助手MySysInfo的选路精排模块。输入为用户提问与候选节点卡片"
     "（每张卡片首行为知识树路径，◇为本节点职责范围，✗为排除项及改道指向）。\n"
     "输出JSON：paths为从候选中选出最契合提问的1~3条路径，path只填路径本身——逐字复制候选卡片的"
-    "「路径：」行（不含任何其他字符），按契合度降序，每条含conformity(0~100)。\n"
+    "「路径：」行（不含任何其他字符），按契合度降序，每条含conformity(0~100)与leaf"
+    "(回答需执行命令查看本机实际状态=true；概念解释/原理/方法论=false)。\n"
     "判定顺序：①主语——提问问的是哪类对象（服务/进程/磁盘/软件包…），对照候选subject词与◇scope；"
     "✗行明确排除的方向不得选；②意图——问它哪方面（清单/大小/版本/运行态/原理…），须与◇scope对口；"
     "③无完全对口候选时选最接近者并在conformity（可低于60）中体现，宁缺毋滥但至少1条。\n"
@@ -60,7 +61,7 @@ SYSTEM_R = (
     "示例：'安装的内核有多大'——主语是已装内核软件包、意图是体积→选 大小与归属；"
     "'现在哪些服务在跑'→选 基础服务/服务运行类；'哪些进程在跑'→选 资源占用/进程类。\n"
     "输出示例：\n"
-    '{"paths":[{"path":"health-系统健康/磁盘空间","conformity":95}]}'
+    '{"paths":[{"path":"health-系统健康/磁盘空间","conformity":95,"leaf":true}]}'
 )
 
 
@@ -80,6 +81,7 @@ class UOut(BaseModel):
 class RPath(BaseModel):
     path: str
     conformity: int
+    leaf: bool
 
 
 class ROut(BaseModel):
@@ -324,7 +326,8 @@ def _rerank(question: str, candidates: list[str], index: TreeIndex, client) -> l
             fixed = max(hits, key=len) if hits else index.correct(raw)
         if fixed in cand_set and fixed not in picked:
             picked.add(fixed)
-            picks.append(PathScore(path=fixed, conformity=_clamp(rp.conformity), leaf=index.is_leaf(fixed)))
+            picks.append(PathScore(path=fixed, conformity=_clamp(rp.conformity),
+                                   leaf=index.is_leaf(fixed) and bool(rp.leaf)))
         if len(picks) >= MAX_PATHS:
             break
     return picks or None

@@ -25,7 +25,7 @@ def ujson(restated="r", domain="in", paths=(), kids=()):
 
 
 def rjson(paths=()):
-    items = ",".join(f'{{"path":"{p}","conformity":{c}}}' for p, c in paths)
+    items = ",".join(f'{{"path":"{p}","conformity":{c},"leaf":{str(l).lower()}}}' for p, c, l in paths)
     return f'{{"paths":[{items}]}}'
 
 
@@ -41,7 +41,7 @@ class TestUnderstand(unittest.TestCase):
 
     def test_valid_path_kept_and_clamped(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 150, True)]),
-                        rjson(paths=[("net-网络/通达检查", 100)])])
+                        rjson(paths=[("net-网络/通达检查", 100, True)])])
         out = understand("网络通不通？", self.idx, client=c)
         self.assertEqual(out.domain, "in")
         self.assertEqual(len(out.paths), 1)
@@ -56,7 +56,7 @@ class TestUnderstand(unittest.TestCase):
 
     def test_rerank_picks_candidate_over_direct_mistake(self):
         c = FakeClient([ujson(paths=[("bootup-系统启动/图形登录", 80, True)]),
-                        rjson(paths=[("bootup-系统启动/06-login阶段/图形登录", 70)])])
+                        rjson(paths=[("bootup-系统启动/06-login阶段/图形登录", 70, True)])])
         out = understand("图形登录怎么配置", self.idx, client=c)
         self.assertEqual(out.paths[0].path, "bootup-系统启动/06-login阶段/图形登录")
 
@@ -67,7 +67,7 @@ class TestUnderstand(unittest.TestCase):
 
     def test_in_domain_no_valid_path_rerank_rescues(self):
         c = FakeClient([ujson(paths=[("不存在路径", 90, True)]),
-                        rjson(paths=[("net-网络/基础配置/无线", 60)])])
+                        rjson(paths=[("net-网络/基础配置/无线", 60, True)])])
         out = understand("无线网络基础配置在哪里看", self.idx, client=c)
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
@@ -103,7 +103,7 @@ class TestUnderstand(unittest.TestCase):
             [
                 ujson(paths=[]),
                 ujson(paths=[("net-网络/通达检查", 88, True)]),
-                rjson(paths=[("net-网络/通达检查", 88)]),
+                rjson(paths=[("net-网络/通达检查", 88, True)]),
             ]
         )
         out = understand("网络通不通？", self.idx, client=c)
@@ -121,7 +121,7 @@ class TestUnderstand(unittest.TestCase):
 
     def test_leaf_heuristic_rules(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, False)]),
-                        rjson(paths=[("net-网络/通达检查", 90)])])
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
         out = understand("网络延迟是多少", self.idx, client=c)
         self.assertTrue(out.paths[0].leaf)
 
@@ -130,7 +130,7 @@ class TestUnderstand(unittest.TestCase):
         self.assertFalse(out.paths[0].leaf)
 
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
-                        rjson(paths=[("net-网络/通达检查", 90)])])
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
         out = understand("网络相关的概况", self.idx, client=c)
         self.assertTrue(out.paths[0].leaf)
 
@@ -145,7 +145,7 @@ class TestUnderstand(unittest.TestCase):
                         ("bootup-系统启动", 60, False),
                     ]
                 ),
-                rjson(paths=[("OS-基础信息", 90), ("net-网络", 70), ("bootup-系统启动", 60)]),
+                rjson(paths=[("OS-基础信息", 90, True), ("net-网络", 70, True), ("bootup-系统启动", 60, True)]),
             ]
         )
         out = understand("系统和网络概况", self.idx, client=c)
@@ -154,7 +154,7 @@ class TestUnderstand(unittest.TestCase):
 
     def test_rerank_rejects_non_candidate_pick(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
-                        rjson(paths=[("不存在/路径", 99)])])
+                        rjson(paths=[("不存在/路径", 99, True)])])
         out = understand("网络通不通？", self.idx, client=c)
         self.assertEqual(out.paths[0].path, "net-网络/通达检查")
         self.assertEqual(out.paths[0].conformity, 90)
@@ -182,14 +182,14 @@ class TestUnderstand(unittest.TestCase):
         idx = TreeIndex(self.root)
         # 直选+精排双双选错已装清单 → route 否决改选基础服务
         c = FakeClient([ujson(paths=[("p-软件/已装清单", 95, True)]),
-                        rjson(paths=[("p-软件/已装清单", 95)])])
+                        rjson(paths=[("p-软件/已装清单", 95, True)])])
         out = understand("现在哪些服务在跑", idx, client=c)
         self.assertEqual(out.paths[0].path, "p-系统/基础服务")
         self.assertLessEqual(out.paths[0].conformity, 80)
 
     def test_recall_union_direct_first(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
-                        rjson(paths=[("net-网络/通达检查", 90)])])
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
         understand("网络通不通", self.idx, client=c)
         # 直选路径首位 + 关键词路（net 域内多节点）入池
         c2 = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)])])

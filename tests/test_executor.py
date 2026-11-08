@@ -48,6 +48,25 @@ class TestStaticCheckAllow(unittest.TestCase):
         ok, _ = static_check("LC_ALL=C nft list ruleset")
         self.assertFalse(ok)
 
+    def test_network_readonly_subcmds_allowed(self):
+        for cmd in (
+            "nmcli device wifi list",
+            "nmcli -t -f NAME,TYPE device status",
+            "nmcli general status",
+            "nmcli connection show",
+            "nmcli networking connectivity",
+            "ip -br addr show",
+            "ip link show wlo1",
+            "ip route show",
+            "iw dev wlo1 link",
+            "iw dev wlo1 station dump",
+            "rfkill list",
+            "ethtool -i wlo1",
+            "ethtool wlo1",
+        ):
+            ok, reason = static_check(cmd)
+            self.assertTrue(ok, f"{cmd} 应放行：{reason}")
+
     def test_discard_redirects_allowed(self):
         for cmd in (
             "lsb_release -a 2>/dev/null | grep Description",
@@ -95,6 +114,28 @@ class TestStaticCheckBlock(unittest.TestCase):
                     "pacman -S vim", "apt install vim", "npm install x"):
             ok, _ = static_check(cmd)
             self.assertFalse(ok, f"{cmd} 应拦截")
+
+    def test_network_write_subcmds_blocked(self):
+        for cmd in (
+            'nmcli device wifi connect "CMCC-jtep"',
+            "nmcli device disconnect wlo1",
+            "nmcli connection up home",
+            "nmcli connection modify home wifi.ssid x",
+            "nmcli networking off",
+            "nmcli radio wifi off",
+            "ip link set wlo1 up",
+            "ip link set wlo1 down && ip link set wlo1 up",
+            "ip addr add 192.168.1.4/24 dev eth0",
+            "ip route del default",
+            "iw dev wlo1 set power_save on",
+            "iw dev wlo1 connect -w home",
+            "rfkill block wifi",
+            "rfkill unblock all",
+            "ethtool -s wlo1 speed 1000",
+            "ethtool -K wlo1 tso off",
+        ):
+            ok, reason = static_check(cmd)
+            self.assertFalse(ok, f"{cmd} 应拦截，实际：{ok} {reason}")
 
     def test_redirect_and_substitution(self):
         for cmd in (

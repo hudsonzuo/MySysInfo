@@ -12,6 +12,15 @@ def _nospace(s: str) -> str:
     return re.sub(r"\s+", "", s)
 
 
+def seg_variants(seg: str) -> list[str]:
+    vars_ = [seg]
+    if "-" in seg:
+        tail = seg.split("-", 1)[1]
+        if len(tail) >= 2:
+            vars_.append(tail)
+    return vars_
+
+
 def _split_list(val: str) -> list[str]:
     if not val:
         return []
@@ -65,6 +74,7 @@ class TreeIndex:
         self.key_info: dict[str, dict] = {}
         self.routes: dict[str, list[tuple[str, str]]] = {}
         self.route_errors: list[tuple[str, str, str]] = []
+        self._term_df: dict[str, int] | None = None
         self.load()
 
     def load(self) -> None:
@@ -73,6 +83,7 @@ class TreeIndex:
         self.key_info.clear()
         self.routes.clear()
         self.route_errors.clear()
+        self._term_df = None
         if not self.root.is_dir():
             return
         for p in self.root.rglob("*"):
@@ -138,6 +149,30 @@ class TreeIndex:
         """全部词表词元（证据用）：subject+intent+alias+keys（人话词优先，工具词殿后）。"""
         tc = self.terms_by_class(path)
         return tc["subject"] + tc["intent"] + tc["alias"] + tc["keys"]
+
+    def owned_terms(self, path: str) -> set[str]:
+        """节点拥有词元：路径段变体 + 四类词表（≥2字）。"""
+        owned = set()
+        for seg in path.split("/"):
+            for v in seg_variants(seg):
+                v_ns = _nospace(v)
+                if len(v_ns) >= 2:
+                    owned.add(v_ns)
+        for t in self.key_terms(path):
+            t_ns = _nospace(t)
+            if len(t_ns) >= 2:
+                owned.add(t_ns)
+        return owned
+
+    def term_df(self) -> dict[str, int]:
+        """词元文档频率（P1 IDF 用），load 后惰性缓存。"""
+        if self._term_df is None:
+            df: dict[str, int] = {}
+            for p in self.paths:
+                for t in self.owned_terms(p):
+                    df[t] = df.get(t, 0) + 1
+            self._term_df = df
+        return self._term_df
 
     def listing_terms(self, path: str) -> list[str]:
         """listing（直选段）词元：工具词退出（D6-K3），人话词优先。"""

@@ -7,6 +7,8 @@
   R3 keys[0] 无段名冗余（首词 != 节点段名及其去latin变体）
   R4 字段顺序约定 subject,intent,alias,keys,route,scope,not（乱序告警不计失败）
   R5 未知字段/空文件告警
+  R7 route 短语禁裸主题词（≤2字或恰为节点段名→FAIL；==目标自身段名之外的节点名→WARN）
+  R8 交叉 route 对告警（A→B 且 B→A，V1 中心语命中制下允许但需人工确认）
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ INTENT_VOCAB = {
     "占用", "水位", "剩余", "耗时", "开机耗时", "在跑", "开着", "正常吗",
     "报错", "日志", "配置", "排查", "原理", "方法", "区别",
     "厂家", "品牌", "序列号", "几根", "几个",  # 2026-11-07 人工策展纳入
+    "状态查看", "配置修改方法",  # 2026-11-09 补收（76545d3 手改策展）
 }
 
 
@@ -39,6 +42,11 @@ def seg_variants(seg: str) -> set[str]:
 
 def main() -> int:
     tree = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_dir()}
+    node_names: set[str] = set()
+    for p in tree:
+        for seg in p.split("/"):
+            node_names |= seg_variants(seg)
+    routes_map: dict[str, list[tuple[str, str]]] = {}
     failures: list[str] = []
     warns: list[str] = []
     subject_owner: dict[str, set[str]] = {w: set() for w in BARE_SUBJECTS}
@@ -70,9 +78,25 @@ def main() -> int:
             if "→" not in entry:
                 failures.append(f"R1 {node}: route 条目缺箭头 {entry!r}")
                 continue
-            target = entry.rsplit("→", 1)[1].strip()
+            phrase, target = entry.rsplit("→", 1)
+            phrase, target = phrase.strip(), target.strip()
+            routes_map.setdefault(node, []).append((phrase, target))
             if target not in tree:
                 failures.append(f"R1 {node}: route 目标不存在 {target!r}")
+                continue
+            # R7 裸主题词
+            tgt_segs = seg_variants(target.split("/")[-1])
+            for branch in re.split(r"[与或和、/]", nospace(phrase)):
+                branch = branch.strip()
+                if not branch or branch in INTENT_VOCAB:
+                    continue
+                if branch in node_names:
+                    if len(branch) <= 2:
+                        failures.append(f"R7 {node}: route 短语裸主题词 {branch!r}（≤2字主题词，须带区分词）")
+                    elif branch not in tgt_segs:
+                        warns.append(f"R7 {node}: route 短语为他节点段名 {branch!r}（需人工确认）")
+                elif len(branch) <= 2:
+                    warns.append(f"R7 {node}: route 短语短分支 {branch!r}（建议带区分词）")
         # R2 subject 认领
         for w in [t.strip() for t in fields.get("subject", "").replace("，", ",").split(",") if t.strip()]:
             if w in subject_owner:
@@ -99,6 +123,12 @@ def main() -> int:
     for w, owners in subject_owner.items():
         if not owners:
             failures.append(f"R2 裸主语词 {w!r} 无节点认领")
+    edges = {(src, tgt) for src, entries in routes_map.items() for _, tgt in entries}
+    seen_pairs: set[tuple[str, str]] = set()
+    for a, b in sorted(edges):
+        if a < b and (b, a) in edges and (min(a, b), max(a, b)) not in seen_pairs:
+            seen_pairs.add((min(a, b), max(a, b)))
+            warns.append(f"R8 交叉route对: {a} ↔ {b}")
     print(f"keys.md 共 {n} 份")
     print(f"[R2] 裸主语词认领：")
     for w, owners in subject_owner.items():

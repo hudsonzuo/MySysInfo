@@ -4,6 +4,8 @@ from pathlib import Path
 MODEL = "qwen2.5-3B"
 OLLAMA_HOST = "http://localhost:11434"
 DEBUG = os.environ.get("MYSYSINFO_DEBUG", "").strip()
+EMBED_MODEL = "bge-m3"
+EMBED_TOPK = 5
 
 
 def debug_on(name: str) -> bool:
@@ -39,6 +41,15 @@ SYSTEMCTL_READ_SUBCMDS = (
 SUBCMD_READONLY = {
     "passwd": ("-S", "--status"),
     "chage": ("-l", "--list"),
+}
+NET_READONLY_BINS = frozenset({"nmcli", "ip", "iw", "rfkill", "ethtool"})
+NET_WRITE_TOKENS = {
+    "nmcli": ("connect", "disconnect", "up", "down", "add", "delete", "modify",
+              "reload", "on", "off", "enable", "disable", "set"),
+    "ip": ("set", "add", "del", "delete", "flush", "change", "replace", "exec"),
+    "iw": ("connect", "disconnect", "set", "add", "del"),
+    "rfkill": ("block", "unblock"),
+    "ethtool": ("-s", "--change", "-A", "-K", "-G", "-L", "-X", "-E", "-U"),
 }
 DENY_BINS = frozenset({
     "rm", "rmdir", "mv", "cp", "ln", "touch", "mkdir", "tee", "truncate",

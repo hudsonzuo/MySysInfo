@@ -172,6 +172,11 @@ def static_check(cmd: str, _depth: int = 0) -> tuple[bool, str]:
             allowed = config.SUBCMD_READONLY[bin_name]
             if not any(a in allowed for a in argv[1:]):
                 return False, f"{bin_name} 仅允许只读参数（{'/'.join(allowed)}）"
+        if bin_name in config.NET_READONLY_BINS:
+            writes = config.NET_WRITE_TOKENS[bin_name]
+            hit = next((a for a in argv[1:] if a in writes), None)
+            if hit:
+                return False, f"{bin_name} 仅允许只读子命令（写动词 {hit!r} 被拒）"
         args = argv[1:]
         if bin_name in ("sed", "awk") and any(a in config.INPLACE_FLAGS for a in args):
             return False, f"{bin_name} 禁止就地修改"

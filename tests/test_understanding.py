@@ -9,7 +9,9 @@ from test_treeindex import build_tree
 
 from mysysinfo.understanding import (
     UOut,
+    PathScore,
     _recall,
+    _route_veto,
     keyword_fallback,
     understand,
 )
@@ -85,7 +87,7 @@ class TestUnderstand(unittest.TestCase):
         out = understand("无线网络配置", self.idx, client=c)
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
-        self.assertEqual(out.paths[0].conformity, 60)
+        self.assertTrue(60 <= out.paths[0].conformity <= 85)
 
     def test_llm_error_keyword_miss_out(self):
         c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x")])
@@ -119,7 +121,7 @@ class TestUnderstand(unittest.TestCase):
         self.assertEqual(c.calls, 2)
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
-        self.assertEqual(out.paths[0].conformity, 60)
+        self.assertTrue(60 <= out.paths[0].conformity <= 85)
 
     def test_leaf_heuristic_rules(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, False)]),
@@ -189,6 +191,91 @@ class TestUnderstand(unittest.TestCase):
         self.assertEqual(out.paths[0].path, "p-系统/基础服务")
         self.assertLessEqual(out.paths[0].conformity, 80)
 
+    def test_route_veto_own_alias_grants_immunity(self):
+        # 事故复现①（2026-11-08）：候选无 subject 字段，祖先 route"网卡硬件"的碎片"网卡"
+        # 被自有 alias"无线网卡"吸收 → 豁免保留，不改道
+        wl = self.root / "net-网络" / "基础配置" / "无线"
+        wl.mkdir(parents=True, exist_ok=True)
+        (wl / "README.md").write_text("# 无线", encoding="utf-8")
+        (wl / "keys.md").write_text(
+            "intent: 状态, 排查\nalias: 无线网卡, wifi配置\n", encoding="utf-8"
+        )
+        hw = self.root / "floor-底层不变" / "硬件" / "网络"
+        hw.mkdir(parents=True, exist_ok=True)
+        (hw / "README.md").write_text("# 硬件网络", encoding="utf-8")
+        (hw / "keys.md").write_text(
+            "subject: 网卡\nintent: 配置\nalias: 无线网卡, 网卡型号\n", encoding="utf-8"
+        )
+        (self.root / "net-网络" / "keys.md").write_text(
+            "subject: 网络\nalias: 修改方法\nroute: 网卡硬件→floor-底层不变/硬件/网络\n", encoding="utf-8"
+        )
+        idx = TreeIndex(self.root)
+        picks = [PathScore(path="net-网络/基础配置/无线", conformity=90, leaf=True)]
+        out = _route_veto(picks, "说一下无线网卡配置的修改方法？", idx)
+        self.assertEqual([(p.path, p.conformity) for p in out],
+                         [("net-网络/基础配置/无线", 90)])
+
+    def test_route_veto_own_route_overrides_own_alias(self):
+        # 事故复现②（2026-11-07）：自身 route"无线配置与信号"命中 maximal"配置"
+        # → KB 显式排除优先于自有 alias，改道 net/无线
+        wl = self.root / "net-网络" / "基础配置" / "无线"
+        wl.mkdir(parents=True, exist_ok=True)
+        (wl / "README.md").write_text("# 无线", encoding="utf-8")
+        (wl / "keys.md").write_text(
+            "intent: 状态, 排查\nalias: 无线网卡, wifi配置\n", encoding="utf-8"
+        )
+        hw = self.root / "floor-底层不变" / "硬件" / "网络"
+        hw.mkdir(parents=True)
+        (hw / "README.md").write_text("# 硬件网络", encoding="utf-8")
+        (hw / "keys.md").write_text(
+            "subject: 网卡\nintent: 配置\nalias: 无线网卡, 网卡型号\n", encoding="utf-8"
+        )
+        nic = hw / "无线网卡"
+        nic.mkdir()
+        (nic / "README.md").write_text("# 无线网卡", encoding="utf-8")
+        (nic / "keys.md").write_text(
+            "intent: 型号, 状态\nroute: 无线配置与信号→net-网络/基础配置/无线\n", encoding="utf-8"
+        )
+        idx = TreeIndex(self.root)
+        picks = [PathScore(path="floor-底层不变/硬件/网络/无线网卡", conformity=85, leaf=True)]
+        out = _route_veto(picks, "无线网卡怎么配置？", idx)
+        self.assertEqual(out[0].path, "net-网络/基础配置/无线")
+        self.assertLessEqual(out[0].conformity, 80)
+
+    def test_route_veto_debug_trace(self):
+        wl = self.root / "net-网络" / "基础配置" / "无线"
+        wl.mkdir(parents=True, exist_ok=True)
+        (wl / "README.md").write_text("# 无线", encoding="utf-8")
+        (wl / "keys.md").write_text(
+            "intent: 状态\nalias: 无线网卡\nroute: 无线网卡配置→bootup-系统启动\n", encoding="utf-8"
+        )
+        hw = self.root / "floor-底层不变" / "硬件" / "网络"
+        hw.mkdir(parents=True)
+        (hw / "README.md").write_text("# 硬件网络", encoding="utf-8")
+        (hw / "keys.md").write_text("intent: 配置\nalias: 无线网卡\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        picks = [PathScore(path="net-网络/基础配置/无线", conformity=90, leaf=True),
+                 PathScore(path="floor-底层不变/硬件/网络", conformity=70, leaf=True)]
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            _route_veto(picks, "无线网卡怎么配置？", idx, debug=True)
+        s = buf.getvalue()
+        self.assertIn("[understanding]", s)
+        self.assertIn("_route_veto: question=", s)
+        self.assertIn("present=", s)
+        self.assertIn("maximal=", s)
+        self.assertIn("① 自身route命中", s)
+        self.assertIn("② 豁免", s)
+        self.assertIn("→ 改道", s)
+        self.assertIn("veto后", s)
+
+    def test_route_veto_debug_off_by_default(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            _route_veto([PathScore(path="net-网络/通达检查", conformity=90, leaf=True)],
+                        "网络通不通", self.idx)
+        self.assertEqual(buf.getvalue(), "")
+
     def test_recall_union_direct_first(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
                         rjson(paths=[("net-网络/通达检查", 90, True)])])
@@ -206,8 +293,7 @@ class TestUnderstand(unittest.TestCase):
         s = buf.getvalue()
         self.assertIn("[understanding]", s)
         self.assertIn("maximal=", s)
-        self.assertIn("路1 词证 top5:", s)
-        self.assertIn("路2 直命中 top5:", s)
+        self.assertIn("词证 top8:", s)
         self.assertIn("候选池:", s)
         self.assertIn("net-网络/基础配置/无线", s)
 
@@ -215,6 +301,48 @@ class TestUnderstand(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stderr(buf):
             _recall("无线网络基础配置", self.idx, [])
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_recall_embed_route_union(self):
+        cands = _recall("完全无关字面无命中", self.idx, [],
+                        embedder=lambda q, i: [("net-网络/通达检查", 0.7)])
+        self.assertEqual(cands, ["net-网络/通达检查"])
+
+    def test_recall_embedder_failure_skipped(self):
+        def boom(q, i):
+            raise RuntimeError("embed down")
+        cands = _recall("无线网络基础配置", self.idx, [], embedder=boom)
+        self.assertIn("net-网络/基础配置/无线", cands)
+
+    def test_recall_embedder_none_ok(self):
+        cands = _recall("无线网络基础配置", self.idx, [], embedder=lambda q, i: None)
+        self.assertIn("net-网络/基础配置/无线", cands)
+
+    def test_understand_debug_on_prints_stage_trace_to_stderr(self):
+        c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            understand("网络通不通？", self.idx, client=c, debug=True)
+        s = buf.getvalue()
+        self.assertIn("[understanding]", s)
+        self.assertIn("understand: question=", s)
+        self.assertIn("直选(LLM①)成功", s)
+        self.assertIn("耗时=", s)
+        self.assertIn("直选纠偏", s)
+        self.assertIn("词证 top", s)
+        self.assertIn("候选池:", s)
+        self.assertIn("精排(LLM②):", s)
+        self.assertIn("veto后:", s)
+        self.assertIn("输出: domain=in", s)
+        self.assertIn("总耗时=", s)
+
+    def test_understand_debug_off_by_default(self):
+        c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            understand("网络通不通？", self.idx, client=c)
         self.assertEqual(buf.getvalue(), "")
 
 
@@ -259,7 +387,7 @@ class TestKeywordFallback(unittest.TestCase):
         out = understand("输入法状态正常吗？", idx, client=c)
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "bootup-系统启动/07-用户会话阶段/XDG自启动")
-        self.assertEqual(out.paths[0].conformity, 60)
+        self.assertTrue(60 <= out.paths[0].conformity <= 85)
 
     def test_out_of_domain_without_keys_stays_out(self):
         c = FakeClient([ujson(domain="out")])

@@ -393,10 +393,12 @@ def _route_veto(paths: list[PathScore], question: str, index: TreeIndex, *,
     return out[:MAX_PATHS]
 
 
-def _rerank(question: str, candidates: list[str], index: TreeIndex, client) -> list[PathScore] | None:
+def _rerank(question: str, candidates: list[str], index: TreeIndex, client,
+            retries: int | None = None) -> list[PathScore] | None:
     """LLM 精排：候选带 scope/not 全文选 1~3 条；失败返回 None（走降级）。"""
     try:
-        r = chat_structured(ROut, SYSTEM_R, build_user_r(question, candidates, index), client=client)
+        r = chat_structured(ROut, SYSTEM_R, build_user_r(question, candidates, index),
+                            client=client, retries=retries)
     except LLMError:
         return None
     cand_set = set(candidates)
@@ -481,14 +483,24 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
              f"paths={_ps_brief(direct.paths)} kids={direct.expected_kids}")
     if direct is None:
         restated = _safe_restated(last.restated if last and last.restated else "", question)
-        fb = keyword_fallback(question, index)
-        if debug:
-            _dbg(f"直选不可用 → keyword_fallback: {_ps_brief(fb)}")
-        if fb:
-            guarded = _route_veto(_leaf_fix(fb, question, index), question, index, debug=cascade)
+        candidates = _recall(question, index, [], client=client, debug=cascade)
+        paths: list[PathScore] | None = None
+        if len(candidates) > 1:
+            picks = _rerank(question, candidates, index, client, retries=0)
+            if debug:
+                _dbg(f"降级精排(LLM②单次): "
+                     f"{_ps_brief(picks) if picks else '失败/无效 → 词法梯度序'}")
+            paths = picks
+        if paths is None:
+            paths = keyword_fallback(question, index)
+        if not paths and candidates:
+            only = candidates[0]
+            paths = [PathScore(path=only, conformity=FALLBACK_CONFORMITY, leaf=index.is_leaf(only))]
+        if paths:
+            guarded = _route_veto(_leaf_fix(paths, question, index), question, index, debug=cascade)
             return _finish(UOut(restated=restated, domain="in", paths=guarded, expected_kids=[]))
         if debug:
-            _dbg("→ 域外(out)，无关键词命中")
+            _dbg("→ 域外(out)，无任何召回命中")
         return _finish(UOut(restated=restated, domain="out", paths=[], expected_kids=[]))
     if direct.domain == "out":
         qns = _nospace(question)

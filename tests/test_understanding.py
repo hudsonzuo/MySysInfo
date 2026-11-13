@@ -95,6 +95,22 @@ class TestUnderstand(unittest.TestCase):
         self.assertEqual(out.domain, "out")
         self.assertEqual(out.paths, [])
 
+    def test_direct_fail_rerank_rescues(self):
+        # 直选挂、精排活：降级链应尝试 LLM②（单次）而非直接词法定案
+        c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x"),
+                        rjson(paths=[("net-网络/基础配置/无线", 75, True)])])
+        out = understand("无线网络基础配置在哪里看", self.idx, client=c)
+        self.assertEqual(out.domain, "in")
+        self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
+        self.assertEqual(out.paths[0].conformity, 75)
+
+    def test_direct_fail_rerank_also_down_uses_keyword_gradient(self):
+        c = FakeClient([RuntimeError("x")] * 6)
+        out = understand("无线网络配置", self.idx, client=c)
+        self.assertEqual(out.domain, "in")
+        self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
+        self.assertTrue(60 <= out.paths[0].conformity <= 85)
+
     def test_out_of_domain_passthrough(self):
         c = FakeClient([ujson(domain="out", kids=("net-网络",))])
         out = understand("推荐一部电影", self.idx, client=c)
@@ -118,7 +134,7 @@ class TestUnderstand(unittest.TestCase):
     def test_empty_paths_after_retry_falls_back_to_keyword(self):
         c = FakeClient([ujson(paths=[]), ujson(paths=[])])
         out = understand("无线网络基础配置在哪里看", self.idx, client=c)
-        self.assertEqual(c.calls, 2)
+        self.assertEqual(c.calls, 3)
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
         self.assertTrue(60 <= out.paths[0].conformity <= 85)

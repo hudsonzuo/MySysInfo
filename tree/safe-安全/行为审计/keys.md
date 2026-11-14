@@ -1,4 +1,4 @@
-intent: 哪些, 方法  
+intent: 方法
 alias: lsmod基线, 外联审计, 红旗分级, 异常监测, 谁动了文件, 爆破  
 keys: setuid, ld.so.preload, auditd, auth.log  
 route: 特征码扫描→safe-安全/防rootkit; faillock 机制→pam-授权管理/PAM/模块  

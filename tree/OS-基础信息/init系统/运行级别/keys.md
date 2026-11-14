@@ -1,4 +1,4 @@
-intent: 哪些, 配置  
+intent: 配置
 alias: 启动级别, 默认目标  
 keys: target, default.target, graphical, multi-user, rescue, get-default, set-default, isolate, runlevel  
 route: 具体哪些服务被拉起→OS-基础信息/init系统/基础服务; 具体哪些服务被拉起→bootup-系统启动/05-init阶段/unit编排  

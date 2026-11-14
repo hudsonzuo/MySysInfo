@@ -1,4 +1,4 @@
-intent: 哪些  
+intent: 清单
 alias: 集线器, 音频接口, 插针, 端口面板, 有哪些接口, usb口, 后面板, 前置插针, 网口  
 keys: USB, RJ45, 3.5mm, HDMI, DP  
 route: 接在 USB 上的设备本体→floor-底层不变/硬件/存储/优盘; 接在 USB 上的设备本体→floor-底层不变/硬件/输入; 外设服务层→bootup-系统启动/07-用户会话阶段/外设  

@@ -1,4 +1,4 @@
-intent: 哪些, 配置  
+intent: 配置
 alias: portage配置, gentoo包管理, 包管理器  
 keys: portage, ebuild, emerge, profile, make.conf, /etc/portage, eselect  
 route: 软件是否安装/软件检索/大小→pkg-软件信息; 发行版锚定→floor-底层不变  

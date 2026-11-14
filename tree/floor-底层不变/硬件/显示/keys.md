@@ -1,5 +1,5 @@
 subject: 显卡  
-intent: 哪些  
+intent: 状态
 alias: 显示器, 输出通道, 显示硬件, 接了什么显示器, 显卡型号  
 keys: HDMI, DP, card0, RTX  
 route: 分辨率与显示设置→bootup-系统启动/07-用户会话阶段/显示设置; 显卡驱动→OS-基础信息/内核/本机驱动  

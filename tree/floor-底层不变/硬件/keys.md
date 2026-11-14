@@ -1,4 +1,4 @@
-intent: 哪些  
+intent: 型号
 alias: 设备大类, 勘察方法, 序列号, 硬件索引, 设备清单  
 keys: lshw, /sys  
 route: 运行态驱动绑定→OS-基础信息/内核/本机驱动  

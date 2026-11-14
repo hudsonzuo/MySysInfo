@@ -1,4 +1,4 @@
-intent: 哪些, 原理  
+intent: 原理
 alias: 触发点, 授权程序, 同名映射, 什么时候认证, 认证入口  
 keys: other, libpam,  sddm, agetty, sshd, su, sudo ,runuser, system-local-login, system-remote-login, 自服务触发, 系统服务触发  
 route: 登录时序→bootup-系统启动/06-login阶段  

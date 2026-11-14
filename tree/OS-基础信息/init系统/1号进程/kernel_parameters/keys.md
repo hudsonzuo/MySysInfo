@@ -1,4 +1,4 @@
-intent: 哪些, 配置  
+intent: 配置
 alias: systemd内核参数, PID1参数, 启动target参数  
 keys: /proc/1/cmdline, systemd.unit, rd.systemd.unit, systemd.mask, systemd.run, quiet, deserialize  
 route: cmdline 全量与内核侧解读→OS-基础信息/内核/内核启动; 参数如何打进 UKI→OS-基础信息/引导器/systemd-boot  

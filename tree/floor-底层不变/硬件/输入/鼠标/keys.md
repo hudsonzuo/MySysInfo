@@ -1,4 +1,4 @@
-intent: 哪些  
+intent: 型号
 alias: 接收器, 无线鼠标, 鼠标型号, 有鼠标  
 keys: Rapoo, 2.4G, event6, mouse0, /proc/bus/input/devices  
 route: 指针加速/滚轮→bootup-系统启动/07-用户会话阶段/外设  

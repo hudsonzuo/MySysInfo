@@ -1,4 +1,4 @@
-intent: 型号, 哪些  
+intent: 型号
 alias: 核数, 线程, 频率, 缓存, 处理器, cpu型号, 几核, 主频  
 keys: i5-14400F, lscpu, VT-x, avx2  
 route: 内核调度与节能→OS-基础信息/内核/性能优化; 编译优化联动→OS-基础信息/包管理  

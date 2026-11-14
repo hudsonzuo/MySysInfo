@@ -1,4 +1,4 @@
-intent: 哪些  
+intent: 型号
 alias: 底层不变, 硬件清单, 主板, 重装才会变, 硬件总览, 机器配置, 整机配置  
 keys: B760, BIOS, i5-14400F, RTX 3060  
 route: 运行态与启动过程→bootup-系统启动; OS 静态特征→OS-基础信息  

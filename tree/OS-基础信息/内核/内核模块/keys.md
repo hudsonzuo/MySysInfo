@@ -1,4 +1,4 @@
-intent: 哪些, 清单  
+intent: 清单
 alias: 模块清单, 可加载模块, 模块形态  
 keys: =m, ntfs3, KVM, dm-crypt, wireguard, iwlwifi, nf_tables, snd_sof, MODULE_SIG_FORCE  
 route: 加载编排→bootup-系统启动/05-init阶段/内核模块加载  

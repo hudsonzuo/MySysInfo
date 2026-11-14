@@ -1,4 +1,4 @@
-intent: 哪些, 方法  
+intent: 方法
 alias: 巡检清单, 周检, 体检, 系统体检, 定期检查, 系统还好吗  
 keys: chkrootkit, aide, lynis, auditd, --failed  
 route: 安全防御本体→safe-安全  

@@ -1,5 +1,5 @@
 subject: 网关  
-intent: 哪些, 配置  
+intent: 配置
 alias: 路由, 网络配置, IP地址, DNS配置  
 keys: resolv.conf, nameserver, DNS, nmcli, metric, ip -br, default via  
 route: 拉起时序→bootup-系统启动/05-init阶段/网络拉起; DNS 可达性→net-网络/通达检查  

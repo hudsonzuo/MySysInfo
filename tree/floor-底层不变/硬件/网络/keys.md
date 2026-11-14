@@ -1,5 +1,5 @@
 subject: 网卡  
-intent: 哪些  
+intent: 型号
 alias: 网络硬件, 网卡型号, 有线网卡, 无线网卡, 蓝牙适配器  
 keys: RTL8125, 2.5GbE, CNVi, AX201, enp2s0, wlo1, predictable names  
 route: 网络配置与通达→net-网络; 驱动绑定→OS-基础信息/内核/本机驱动  

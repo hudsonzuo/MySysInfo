@@ -1,4 +1,4 @@
-intent: 哪些, 原理  
+intent: 原理
 alias: 细粒度能力, 能力拆分, 文件能力, ping为什么不setuid  
 keys: getcap, setcap, cap_net_raw, cap_net_admin, permitted  
 route: 内核能力全集与 LSM→OS-基础信息/内核/安全/访问控制; 提权规则→pam-授权管理/权限模型/sudo  

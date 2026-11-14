@@ -1,5 +1,5 @@
 subject: 网络  
-intent: 哪些, 状态查看， 配置修改方法  
+intent: 状态查看, 配置修改方法
 alias: 通达, 监听面, 网络总览, 网络状态, 修改方法  
 keys:  wlo1, ip, nmcli, ss, ping, 端口  
 route: 拉起时序→bootup-系统启动/05-init阶段/网络拉起; 网卡硬件→floor-底层不变/硬件/网络  

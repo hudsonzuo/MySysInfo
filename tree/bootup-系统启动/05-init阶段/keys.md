@@ -1,4 +1,4 @@
-intent: 哪些, 耗时  
+intent: 耗时
 alias: init进程, 系统初始化, 用户空间建立  
 keys: /sbin/init, systemd, fstab, default.target, graphical.target, modules-load.d, modprobe.d, enabled, sddm  
 route: systemd 编译特性静态面→OS-基础信息/init系统  

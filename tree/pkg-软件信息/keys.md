@@ -1,5 +1,5 @@
 subject: 软件包  
-intent: 哪些  
+intent: 清单
 alias: 软件信息, 软件查询,  软件包信息  
 keys: equery, eix, qlist, qfile, gentoolkit, /var/db/pkg,   
 route: USE/掩码/ebuild 格式配置→OS-基础信息/包管理; 软件的服务运行态→OS-基础信息/init系统/基础服务  

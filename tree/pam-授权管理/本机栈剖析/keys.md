@@ -1,4 +1,4 @@
-intent: 哪些, 原理  
+intent: 原理
 alias: 41份, 报错案例, pam配置, pam栈, 认证栈  
 keys: /etc/pam.d, system-auth, substack, other, pam_deny  
 route: PAM 机制本体→pam-授权管理/PAM; 改密码等操作→pam-授权管理/账户  

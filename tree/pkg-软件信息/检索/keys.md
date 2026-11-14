@@ -1,4 +1,4 @@
-intent: 哪些, 方法  
+intent: 方法
 alias: 按描述找包, 按文件找包, 找软件, 有没有能做X的软件, 哪个包装的, 搜索软件包  
 keys: qfile, qsearch, eix-update, eix -S, eix -s, equery belongs  
 route: 只看已装→pkg-软件信息/已装清单; 安装动作→pkg-软件信息/安装与变更  

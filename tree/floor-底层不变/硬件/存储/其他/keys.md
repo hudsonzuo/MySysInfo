@@ -1,4 +1,4 @@
-intent: 哪些  
+intent: 状态
 alias: 其他存储, 光驱, 磁带, 存储卡, 读卡器, sd卡, 光盘, m.2固态  
 keys: NVMe, mmcblk  
 route: M.2 槽位能力→floor-底层不变/硬件/主板/插槽  

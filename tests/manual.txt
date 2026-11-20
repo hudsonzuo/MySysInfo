@@ -1517,6 +1517,118 @@ veto：
 [understanding] 输出: domain=in restated='这台机器的硬件配置整体看一下' paths=[('floor-底层不变/硬件', 98, True), ('OS-基础信息/init系统/服务接口/服务配置', 80, True)] 总耗时=6.6s
 ✓ [ki1] 这台机器硬件配置整体看一下              硬件 → floor-底层不变/硬件(98)、OS-基础信息/init系统/服务接口/服务配置(80)  in 1.0 6.6s
 
+[understanding] understand: question='系统启动安全吗，安全启动开了没有'
+[understanding] 直选(LLM①)成功 耗时=5.3s
+[understanding] 直选(LLM①): restated='系统启动是否安全，特别是安全启动是否开启？' domain=in paths=[('bootup-系统启动/01-固件阶段', 90, False), ('bootup-系统启动/02-bootloader阶段', 85, False), ('bootup-系统启动/03-内核阶段', 95, True)] kids=[]
+[understanding] 直选纠偏(_normalize): [('bootup-系统启动/01-固件阶段', 90, False), ('bootup-系统启动/02-bootloader阶段', 85, False), ('bootup-系统启动/03-内核阶段', 95, True)]
+[understanding] _recall: direct=['bootup-系统启动/01-固件阶段', 'bootup-系统启动/02-bootloader阶段', 'bootup-系统启动/03-内核阶段']
+[understanding] _recall: question='系统启动安全吗，安全启动开了没有' maximal=['安全启动', '系统启动']
+[understanding] 词证 top8: [('OS-基础信息/引导器/grub/安全启动', 15.4, 1), ('OS-基础信息/引导器/systemd-boot/安全启动', 15.4, 1), ('OS-基础信息', 15.4, 1), ('bootup-系统启动', 6.9, 1), ('bootup-系统启动/03-内核阶段/内存管理', 6.9, 0), ('bootup-系统启动/03-内核阶段/安全管理', 6.9, 0), ('bootup-系统启动/03-内核阶段/硬件驱起', 6.9, 0), ('bootup-系统启动/03-内核阶段/进程管理', 6.9, 0)]
+[understanding] embedding top5: ['OS-基础信息/引导器/grub/安全启动', 'OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'bootup-系统启动', 'bootup-系统启动/06-login阶段/字符登录']
+[understanding] 候选池: ['bootup-系统启动/01-固件阶段', 'bootup-系统启动/02-bootloader阶段', 'bootup-系统启动/03-内核阶段', 'OS-基础信息/引导器/grub/安全启动', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息', 'bootup-系统启动', 'bootup-系统启动/03-内核阶段/内存管理']
+[understanding] 精排(LLM②): [('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, False), ('OS-基础信息/引导器/grub/安全启动', 75, True)] 耗时=3.3s
+[understanding] _route_veto: question='系统启动安全吗，安全启动开了没有'
+[understanding] present=['安全', '安全启动', '系统启动'] maximal=['系统启动', '安全启动']
+[understanding] ② 豁免: bootup-系统启动/02-bootloader阶段 自有词元覆盖 ['系统启动'] → 保留
+[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['安全启动'] → 保留
+[understanding] ② 豁免: OS-基础信息/引导器/grub/安全启动 自有词元覆盖 ['安全启动'] → 保留
+[understanding] veto后: [('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, True), ('OS-基础信息/引导器/grub/安全启动', 75, True)]
+[understanding] 输出: domain=in restated='系统启动是否安全，特别是安全启动是否开启？' paths=[('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, True), ('OS-基础信息/引导器/grub/安全启动', 75, True)] 总耗时=8.8s
+✓ [ki2] 系统启动安全吗，安全启动开了没有           引导器 → bootup-系统启动/02-bootloader阶段(90)、OS-基础信息/引导器/systemd-boot/安全启动(85)  in 1.0 8.8s
+
+[understanding] understand: question='安全启动的密钥PK/KEK/db配置情况如何'
+[understanding] 直选(LLM①)成功 耗时=4.8s
+[understanding] 直选(LLM①): restated='您想了解的是关于安全启动的密钥（Public Key/Key Encryption Key/Database）的具体配置情况。' domain=in paths=[('safe-安全/防篡改/密钥管理/PK/KEK/db配置情况', 90, False)] kids=[]
+[understanding] 直选纠偏(_normalize): [('safe-安全/防篡改', 80, False)]
+[understanding] _recall: direct=['safe-安全/防篡改']
+[understanding] _recall: question='安全启动的密钥PK/KEK/db配置情况如何' maximal=['KEK', 'db', 'PK', '配置', '安全启动']
+[understanding] 词证 top8: [('OS-基础信息/引导器/systemd-boot/安全启动', 50.0, 4), ('OS-基础信息/引导器/grub/安全启动', 15.4, 1), ('OS-基础信息', 15.4, 1), ('OS-基础信息/init系统/1号进程/1号进程配置', 5.9, 1), ('OS-基础信息/init系统/1号进程/kernel_env', 5.9, 1), ('OS-基础信息/init系统/1号进程/kernel_parameters', 5.9, 1), ('OS-基础信息/init系统/服务接口/服务单元', 5.9, 1), ('OS-基础信息/init系统/服务接口/服务配置', 5.9, 1)]
+[understanding] embedding top5: ['OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'bootup-系统启动/06-login阶段/字符登录', 'OS-基础信息/包管理/binpkgs', 'health-系统健康/KernelPanic']
+[understanding] 候选池: ['safe-安全/防篡改', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息/引导器/grub/安全启动', 'OS-基础信息', 'OS-基础信息/init系统/1号进程/1号进程配置', 'OS-基础信息/init系统/1号进程/kernel_env', 'OS-基础信息/init系统/1号进程/kernel_parameters', 'OS-基础信息/init系统/服务接口/服务单元']
+[understanding] 精排(LLM②): [('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)] 耗时=3.2s
+[understanding] _route_veto: question='安全启动的密钥PK/KEK/db配置情况如何'
+[understanding] present=['db', 'PK', '配置', '安全', 'KEK', '安全启动'] maximal=['db', 'PK', '配置', 'KEK', '安全启动']
+[understanding] ④ 无改道: safe-安全/防篡改 → 保留
+[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['db', 'PK', 'KEK', '安全启动'] → 保留
+[understanding] ② 豁免: OS-基础信息/引导器/grub/安全启动 自有词元覆盖 ['安全启动'] → 保留
+[understanding] veto后: [('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)]
+[understanding] 输出: domain=in restated='您想了解的是关于安全启动的密钥（Public Key/Key Encryption Key/Database）的具体配置情况。' paths=[('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)] 总耗时=8.2s
+✓ [ki2] 安全启动的密钥PK/KEK/db配置情况如何     引导器 → safe-安全/防篡改(85)、OS-基础信息/引导器/systemd-boot/安全启动(70)  in 1.0 8.2s
+
+[understanding] understand: question='efibootmgr能查到什么引导信息'
+[understanding] 直选(LLM①)成功 耗时=2.3s
+[understanding] 直选(LLM①): restated='efibootmgr能查到什么引导信息' domain=in paths=[('net-网络/基础配置/grub/bootloader管理/efibootmgr', 100, True)] kids=[]
+[understanding] 直选纠偏(_normalize): [('net-网络/基础配置', 90, True)]
+[understanding] _recall: direct=['net-网络/基础配置']
+[understanding] _recall: question='efibootmgr能查到什么引导信息' maximal=['efibootmgr']
+[understanding] 词证 top8: [('OS-基础信息/引导器', 42.6, 1), ('bootup-系统启动/01-固件阶段', 42.6, 1)]
+[understanding] embedding top5: ['OS-基础信息/引导器', 'OS-基础信息', 'OS-基础信息/引导器/systemd-boot', 'pkg-软件信息', 'pkg-软件信息/检索']
+[understanding] 候选池: ['net-网络/基础配置', 'OS-基础信息/引导器', 'bootup-系统启动/01-固件阶段', 'OS-基础信息', 'OS-基础信息/引导器/systemd-boot', 'pkg-软件信息', 'pkg-软件信息/检索']
+[understanding] 精排(LLM②): [('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)] 耗时=2.4s
+[understanding] _route_veto: question='efibootmgr能查到什么引导信息'
+[understanding] present=['boot', 'efibootmgr'] maximal=['efibootmgr']
+[understanding] ② 豁免: OS-基础信息/引导器 自有词元覆盖 ['efibootmgr'] → 保留
+[understanding] ② 豁免: bootup-系统启动/01-固件阶段 自有词元覆盖 ['efibootmgr'] → 保留
+[understanding] veto后: [('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)]
+[understanding] 输出: domain=in restated='efibootmgr能查到什么引导信息' paths=[('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)] 总耗时=4.8s
+✓ [ki2] efibootmgr能查到什么引导信息        引导器 → OS-基础信息/引导器(85)、bootup-系统启动/01-固件阶段(70)  in 1.0 4.8s
+
+[understanding] understand: question='secure boot现在是什么状态'
+[understanding] 直选(LLM①)成功 耗时=5.1s
+[understanding] 直选(LLM①): restated='secure boot现在是什么状态' domain=in paths=[('safe-安全/安全启动/Secure Boot 状态', 100, True)] kids=[]
+[understanding] 直选纠偏(_normalize): [('safe-安全', 90, True)]
+[understanding] _recall: direct=['safe-安全']
+[understanding] _recall: question='secure boot现在是什么状态' maximal=['boot', '状态']
+[understanding] 词证 top8: [('OS-基础信息/引导器/systemd-boot/安全启动', 21.4, 1), ('OS-基础信息/引导器/systemd-boot', 17.0, 1), ('OS-基础信息/内核/安全/加解密', 4.4, 1), ('OS-基础信息/内核/安全/攻击面削减', 4.4, 1), ('OS-基础信息/内核/安全/自身加固', 4.4, 1), ('OS-基础信息/内核/安全/访问控制', 4.4, 1), ('OS-基础信息/引导器/grub/安全启动', 4.4, 1), ('floor-底层不变/硬件/主板/固件', 4.4, 1)]
+[understanding] embedding top5: ['OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'OS-基础信息/引导器/grub/安全启动', 'floor-底层不变/硬件/主板/固件', 'bootup-系统启动/06-login阶段/会话管理']
+[understanding] 候选池: ['safe-安全', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息/引导器/systemd-boot', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固', 'OS-基础信息/内核/安全/访问控制', 'OS-基础信息/引导器/grub/安全启动']
+[understanding] 精排(LLM②): [('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, False)] 耗时=3.1s
+[understanding] _route_veto: question='secure boot现在是什么状态'
+[understanding] present=['状态', 'boot'] maximal=['状态', 'boot']
+[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['状态', 'boot'] → 保留
+[understanding] ② 豁免: safe-安全 自有词元覆盖 ['状态'] → 保留
+[understanding] veto后: [('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, True)]
+[understanding] 输出: domain=in restated='secure boot现在是什么状态' paths=[('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, True)] 总耗时=8.4s
+✓ [ki2] secure boot现在是什么状态         引导器 → OS-基础信息/引导器/systemd-boot/安全启动(90)、safe-安全(70)  in 1.0 8.4s
+
+[understanding] understand: question='内核版本是多少'
+[understanding] 直选(LLM①)成功 耗时=3.6s
+[understanding] 直选(LLM①): restated='内核版本是多少' domain=in paths=[('OS-基础信息/内核/内核版本', 95, True)] kids=[]
+[understanding] 直选纠偏(_normalize): [('OS-基础信息/内核', 85, True)]
+[understanding] _recall: direct=['OS-基础信息/内核']
+[understanding] _recall: question='内核版本是多少' maximal=['版本', '内核']
+[understanding] 词证 top8: [('floor-底层不变/硬件/主板/固件', 14.2, 1), ('OS-基础信息/init系统', 14.2, 1), ('floor-底层不变/OS发行版', 14.2, 1), ('OS-基础信息', 14.2, 1), ('OS-基础信息/内核', 4.8, 1), ('OS-基础信息/内核/安全/加解密', 4.8, 0), ('OS-基础信息/内核/安全/攻击面削减', 4.8, 0), ('OS-基础信息/内核/安全/自身加固', 4.8, 0)]
+[understanding] embedding top5: ['floor-底层不变/硬件/cpu', 'OS-基础信息/内核/内核模块', 'floor-底层不变/硬件/存储/内存', 'bootup-系统启动/03-内核阶段/内存管理', 'floor-底层不变/硬件/主板/固件']
+[understanding] 候选池: ['OS-基础信息/内核', 'floor-底层不变/硬件/主板/固件', 'OS-基础信息/init系统', 'floor-底层不变/OS发行版', 'OS-基础信息', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固']
+[understanding] 精排(LLM②): [('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, False)] 耗时=2.3s
+[understanding] _route_veto: question='内核版本是多少'
+[understanding] present=['版本', '内核'] maximal=['版本', '内核']
+[understanding] ② 豁免: OS-基础信息/内核 自有词元覆盖 ['内核'] → 保留
+[understanding] ② 豁免: floor-底层不变/OS发行版 自有词元覆盖 ['版本'] → 保留
+[understanding] veto后: [('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, True)]
+[understanding] 输出: domain=in restated='内核版本是多少' paths=[('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, True)] 总耗时=6.0s
+✓ [ki2] 内核版本是多少                    内核 → OS-基础信息/内核(98)、floor-底层不变/OS发行版(95)  in 1.0 6.0s
+
+[understanding] understand: question='内核源码用的是哪个包'
+[understanding] 直选(LLM①)成功 耗时=4.5s
+[understanding] 直选(LLM①): restated='内核源代码是通过哪个包编译的？' domain=in paths=[('OS-基础信息/内核/源码构建', 90, False), ('pkg-软件信息/已装清单/已安装的包', 85, False)] kids=[]
+[understanding] 直选纠偏(_normalize): [('OS-基础信息/内核', 80, False), ('pkg-软件信息/已装清单', 75, False)]
+[understanding] _recall: direct=['OS-基础信息/内核', 'pkg-软件信息/已装清单']
+[understanding] _recall: question='内核源码用的是哪个包' maximal=['内核']
+[understanding] 词证 top8: [('OS-基础信息/内核', 4.8, 1), ('OS-基础信息/内核/安全/加解密', 4.8, 0), ('OS-基础信息/内核/安全/攻击面削减', 4.8, 0), ('OS-基础信息/内核/安全/自身加固', 4.8, 0), ('OS-基础信息/内核/安全/访问控制', 4.8, 0), ('OS-基础信息/内核/内核启动', 4.8, 0), ('OS-基础信息/内核/内核模块', 4.8, 0), ('OS-基础信息/内核/内核配置', 4.8, 0)]
+[understanding] embedding top5: ['OS-基础信息/initramfs/内核端', 'OS-基础信息/内核/内核模块', 'OS-基础信息/内核/内置功能', 'OS-基础信息/内核/内核配置', 'OS-基础信息/initramfs']
+[understanding] 候选池: ['OS-基础信息/内核', 'pkg-软件信息/已装清单', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固', 'OS-基础信息/内核/安全/访问控制', 'OS-基础信息/内核/内核启动', 'OS-基础信息/内核/内核模块']
+[understanding] 精排(LLM②): [('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)] 耗时=3.2s
+[understanding] _route_veto: question='内核源码用的是哪个包'
+[understanding] present=['内核'] maximal=['内核']
+[understanding] ④ 无改道: pkg-软件信息/已装清单 → 保留
+[understanding] ② 豁免: OS-基础信息/内核/安全/自身加固 自有词元覆盖 ['内核'] → 保留
+[understanding] ② 豁免: OS-基础信息/内核/内核模块 自有词元覆盖 ['内核'] → 保留
+[understanding] veto后: [('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)]
+[understanding] 输出: domain=in restated='内核源代码是通过哪个包编译的？' paths=[('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)] 总耗时=7.9s
+✓ [ki2] 内核源码用的是哪个包                 内核 → pkg-软件信息/已装清单(98)、OS-基础信息/内核/安全/自身加固(95)  in 1.0 7.9s
+111111111111111111
+
 ############ 所有回路的返回都包含了最优/可用路径，精排和护栏效果良好，最终结果噪声水平不高
 
 
@@ -1808,7 +1920,6 @@ veto：
 [understanding] 输出: domain=in restated='安装的是什么系统' paths=[('floor-底层不变/OS发行版', 90, False), ('OS-基础信息', 85, False)] 总耗时=5.1s
 ✓ [ki1] 安装的是什么系统                    → floor-底层不变/OS发行版(90)、OS-基础信息(85)  in 1.0 5.1s
 
-000000000000000000000000000000000000000000000000000000000000000000000000000000
 [understanding] understand: question='什么发行版，版本号多少'
 [understanding] 直选(LLM①)成功 耗时=3.6s
 [understanding] 直选(LLM①): restated='什么发行版，版本号多少' domain=in paths=[('floor-底层不变/OS发行版', 100, True)] kids=[]
@@ -1826,6 +1937,7 @@ veto：
 [understanding] veto后: [('floor-底层不变/OS发行版', 98, True), ('OS-基础信息', 95, True)]
 [understanding] 输出: domain=in restated='什么发行版，版本号多少' paths=[('floor-底层不变/OS发行版', 98, True), ('OS-基础信息', 95, True)] 总耗时=5.9s
 ✓ [ki1] 什么发行版，版本号多少                 → floor-底层不变/OS发行版(98)、OS-基础信息(95)  in 1.0 5.9s
+
 [understanding] understand: question='os版本是多少'
 [understanding] 直选(LLM①)成功 耗时=3.5s
 [understanding] 直选(LLM①): restated='OS版本是多少' domain=in paths=[('OS-基础信息/OS发行版/版本', 95, True)] kids=[]
@@ -1843,42 +1955,7 @@ veto：
 [understanding] veto后: [('floor-底层不变/OS发行版', 90, True), ('OS-基础信息', 85, True)]
 [understanding] 输出: domain=in restated='OS版本是多少' paths=[('floor-底层不变/OS发行版', 90, True), ('OS-基础信息', 85, True)] 总耗时=9.0s
 ✓ [ki1] os版本是多少                     → floor-底层不变/OS发行版(90)、OS-基础信息(85)  in 1.0 9.0s
-[understanding] understand: question='系统启动安全吗，安全启动开了没有'
-[understanding] 直选(LLM①)成功 耗时=5.3s
-[understanding] 直选(LLM①): restated='系统启动是否安全，特别是安全启动是否开启？' domain=in paths=[('bootup-系统启动/01-固件阶段', 90, False), ('bootup-系统启动/02-bootloader阶段', 85, False), ('bootup-系统启动/03-内核阶段', 95, True)] kids=[]
-[understanding] 直选纠偏(_normalize): [('bootup-系统启动/01-固件阶段', 90, False), ('bootup-系统启动/02-bootloader阶段', 85, False), ('bootup-系统启动/03-内核阶段', 95, True)]
-[understanding] _recall: direct=['bootup-系统启动/01-固件阶段', 'bootup-系统启动/02-bootloader阶段', 'bootup-系统启动/03-内核阶段']
-[understanding] _recall: question='系统启动安全吗，安全启动开了没有' maximal=['安全启动', '系统启动']
-[understanding] 词证 top8: [('OS-基础信息/引导器/grub/安全启动', 15.4, 1), ('OS-基础信息/引导器/systemd-boot/安全启动', 15.4, 1), ('OS-基础信息', 15.4, 1), ('bootup-系统启动', 6.9, 1), ('bootup-系统启动/03-内核阶段/内存管理', 6.9, 0), ('bootup-系统启动/03-内核阶段/安全管理', 6.9, 0), ('bootup-系统启动/03-内核阶段/硬件驱起', 6.9, 0), ('bootup-系统启动/03-内核阶段/进程管理', 6.9, 0)]
-[understanding] embedding top5: ['OS-基础信息/引导器/grub/安全启动', 'OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'bootup-系统启动', 'bootup-系统启动/06-login阶段/字符登录']
-[understanding] 候选池: ['bootup-系统启动/01-固件阶段', 'bootup-系统启动/02-bootloader阶段', 'bootup-系统启动/03-内核阶段', 'OS-基础信息/引导器/grub/安全启动', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息', 'bootup-系统启动', 'bootup-系统启动/03-内核阶段/内存管理']
-[understanding] 精排(LLM②): [('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, False), ('OS-基础信息/引导器/grub/安全启动', 75, True)] 耗时=3.3s
-[understanding] _route_veto: question='系统启动安全吗，安全启动开了没有'
-[understanding] present=['安全', '安全启动', '系统启动'] maximal=['系统启动', '安全启动']
-[understanding] ② 豁免: bootup-系统启动/02-bootloader阶段 自有词元覆盖 ['系统启动'] → 保留
-[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['安全启动'] → 保留
-[understanding] ② 豁免: OS-基础信息/引导器/grub/安全启动 自有词元覆盖 ['安全启动'] → 保留
-[understanding] veto后: [('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, True), ('OS-基础信息/引导器/grub/安全启动', 75, True)]
-[understanding] 输出: domain=in restated='系统启动是否安全，特别是安全启动是否开启？' paths=[('bootup-系统启动/02-bootloader阶段', 90, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 85, True), ('OS-基础信息/引导器/grub/安全启动', 75, True)] 总耗时=8.8s
-✓ [ki2] 系统启动安全吗，安全启动开了没有           引导器 → bootup-系统启动/02-bootloader阶段(90)、OS-基础信息/引导器/systemd-boot/安全启动(85)  in 1.0 8.8s
-[understanding] understand: question='安全启动的密钥PK/KEK/db配置情况如何'
-[understanding] 直选(LLM①)成功 耗时=4.8s
-[understanding] 直选(LLM①): restated='您想了解的是关于安全启动的密钥（Public Key/Key Encryption Key/Database）的具体配置情况。' domain=in paths=[('safe-安全/防篡改/密钥管理/PK/KEK/db配置情况', 90, False)] kids=[]
-[understanding] 直选纠偏(_normalize): [('safe-安全/防篡改', 80, False)]
-[understanding] _recall: direct=['safe-安全/防篡改']
-[understanding] _recall: question='安全启动的密钥PK/KEK/db配置情况如何' maximal=['KEK', 'db', 'PK', '配置', '安全启动']
-[understanding] 词证 top8: [('OS-基础信息/引导器/systemd-boot/安全启动', 50.0, 4), ('OS-基础信息/引导器/grub/安全启动', 15.4, 1), ('OS-基础信息', 15.4, 1), ('OS-基础信息/init系统/1号进程/1号进程配置', 5.9, 1), ('OS-基础信息/init系统/1号进程/kernel_env', 5.9, 1), ('OS-基础信息/init系统/1号进程/kernel_parameters', 5.9, 1), ('OS-基础信息/init系统/服务接口/服务单元', 5.9, 1), ('OS-基础信息/init系统/服务接口/服务配置', 5.9, 1)]
-[understanding] embedding top5: ['OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'bootup-系统启动/06-login阶段/字符登录', 'OS-基础信息/包管理/binpkgs', 'health-系统健康/KernelPanic']
-[understanding] 候选池: ['safe-安全/防篡改', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息/引导器/grub/安全启动', 'OS-基础信息', 'OS-基础信息/init系统/1号进程/1号进程配置', 'OS-基础信息/init系统/1号进程/kernel_env', 'OS-基础信息/init系统/1号进程/kernel_parameters', 'OS-基础信息/init系统/服务接口/服务单元']
-[understanding] 精排(LLM②): [('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)] 耗时=3.2s
-[understanding] _route_veto: question='安全启动的密钥PK/KEK/db配置情况如何'
-[understanding] present=['db', 'PK', '配置', '安全', 'KEK', '安全启动'] maximal=['db', 'PK', '配置', 'KEK', '安全启动']
-[understanding] ④ 无改道: safe-安全/防篡改 → 保留
-[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['db', 'PK', 'KEK', '安全启动'] → 保留
-[understanding] ② 豁免: OS-基础信息/引导器/grub/安全启动 自有词元覆盖 ['安全启动'] → 保留
-[understanding] veto后: [('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)]
-[understanding] 输出: domain=in restated='您想了解的是关于安全启动的密钥（Public Key/Key Encryption Key/Database）的具体配置情况。' paths=[('safe-安全/防篡改', 85, True), ('OS-基础信息/引导器/systemd-boot/安全启动', 70, False), ('OS-基础信息/引导器/grub/安全启动', 65, False)] 总耗时=8.2s
-✓ [ki2] 安全启动的密钥PK/KEK/db配置情况如何     引导器 → safe-安全/防篡改(85)、OS-基础信息/引导器/systemd-boot/安全启动(70)  in 1.0 8.2s
+
 [understanding] understand: question='引导器是grub还是systemd-boot'
 [understanding] 直选(LLM①)成功 耗时=4.4s
 [understanding] 直选(LLM①): restated='引导器是grub还是systemd-boot？' domain=in paths=[('bootup-系统启动/02-bootloader阶段', 100, False), ('bootup-系统启动/03-内核阶段', 95, False)] kids=[]
@@ -1897,40 +1974,7 @@ veto：
 [understanding] veto后: [('bootup-系统启动/02-bootloader阶段', 98, True), ('OS-基础信息/引导器/systemd-boot', 95, False), ('OS-基础信息/引导器/grub', 85, False)]
 [understanding] 输出: domain=in restated='引导器是grub还是systemd-boot？' paths=[('bootup-系统启动/02-bootloader阶段', 98, True), ('OS-基础信息/引导器/systemd-boot', 95, False), ('OS-基础信息/引导器/grub', 85, False)] 总耗时=7.7s
 ✓ [ki2] 引导器是grub还是systemd-boot     引导器 → bootup-系统启动/02-bootloader阶段(98)、OS-基础信息/引导器/systemd-boot(95)  in 1.0 7.7s
-[understanding] understand: question='efibootmgr能查到什么引导信息'
-[understanding] 直选(LLM①)成功 耗时=2.3s
-[understanding] 直选(LLM①): restated='efibootmgr能查到什么引导信息' domain=in paths=[('net-网络/基础配置/grub/bootloader管理/efibootmgr', 100, True)] kids=[]
-[understanding] 直选纠偏(_normalize): [('net-网络/基础配置', 90, True)]
-[understanding] _recall: direct=['net-网络/基础配置']
-[understanding] _recall: question='efibootmgr能查到什么引导信息' maximal=['efibootmgr']
-[understanding] 词证 top8: [('OS-基础信息/引导器', 42.6, 1), ('bootup-系统启动/01-固件阶段', 42.6, 1)]
-[understanding] embedding top5: ['OS-基础信息/引导器', 'OS-基础信息', 'OS-基础信息/引导器/systemd-boot', 'pkg-软件信息', 'pkg-软件信息/检索']
-[understanding] 候选池: ['net-网络/基础配置', 'OS-基础信息/引导器', 'bootup-系统启动/01-固件阶段', 'OS-基础信息', 'OS-基础信息/引导器/systemd-boot', 'pkg-软件信息', 'pkg-软件信息/检索']
-[understanding] 精排(LLM②): [('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)] 耗时=2.4s
-[understanding] _route_veto: question='efibootmgr能查到什么引导信息'
-[understanding] present=['boot', 'efibootmgr'] maximal=['efibootmgr']
-[understanding] ② 豁免: OS-基础信息/引导器 自有词元覆盖 ['efibootmgr'] → 保留
-[understanding] ② 豁免: bootup-系统启动/01-固件阶段 自有词元覆盖 ['efibootmgr'] → 保留
-[understanding] veto后: [('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)]
-[understanding] 输出: domain=in restated='efibootmgr能查到什么引导信息' paths=[('OS-基础信息/引导器', 85, True), ('bootup-系统启动/01-固件阶段', 70, False)] 总耗时=4.8s
-✓ [ki2] efibootmgr能查到什么引导信息        引导器 → OS-基础信息/引导器(85)、bootup-系统启动/01-固件阶段(70)  in 1.0 4.8s
-[understanding] understand: question='secure boot现在是什么状态'
-[understanding] 直选(LLM①)成功 耗时=5.1s
-[understanding] 直选(LLM①): restated='secure boot现在是什么状态' domain=in paths=[('safe-安全/安全启动/Secure Boot 状态', 100, True)] kids=[]
-[understanding] 直选纠偏(_normalize): [('safe-安全', 90, True)]
-[understanding] _recall: direct=['safe-安全']
-[understanding] _recall: question='secure boot现在是什么状态' maximal=['boot', '状态']
-[understanding] 词证 top8: [('OS-基础信息/引导器/systemd-boot/安全启动', 21.4, 1), ('OS-基础信息/引导器/systemd-boot', 17.0, 1), ('OS-基础信息/内核/安全/加解密', 4.4, 1), ('OS-基础信息/内核/安全/攻击面削减', 4.4, 1), ('OS-基础信息/内核/安全/自身加固', 4.4, 1), ('OS-基础信息/内核/安全/访问控制', 4.4, 1), ('OS-基础信息/引导器/grub/安全启动', 4.4, 1), ('floor-底层不变/硬件/主板/固件', 4.4, 1)]
-[understanding] embedding top5: ['OS-基础信息/引导器/systemd-boot/安全启动', 'bootup-系统启动/03-内核阶段/安全管理', 'OS-基础信息/引导器/grub/安全启动', 'floor-底层不变/硬件/主板/固件', 'bootup-系统启动/06-login阶段/会话管理']
-[understanding] 候选池: ['safe-安全', 'OS-基础信息/引导器/systemd-boot/安全启动', 'OS-基础信息/引导器/systemd-boot', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固', 'OS-基础信息/内核/安全/访问控制', 'OS-基础信息/引导器/grub/安全启动']
-[understanding] 精排(LLM②): [('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, False)] 耗时=3.1s
-[understanding] _route_veto: question='secure boot现在是什么状态'
-[understanding] present=['状态', 'boot'] maximal=['状态', 'boot']
-[understanding] ② 豁免: OS-基础信息/引导器/systemd-boot/安全启动 自有词元覆盖 ['状态', 'boot'] → 保留
-[understanding] ② 豁免: safe-安全 自有词元覆盖 ['状态'] → 保留
-[understanding] veto后: [('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, True)]
-[understanding] 输出: domain=in restated='secure boot现在是什么状态' paths=[('OS-基础信息/引导器/systemd-boot/安全启动', 90, True), ('safe-安全', 70, True)] 总耗时=8.4s
-✓ [ki2] secure boot现在是什么状态         引导器 → OS-基础信息/引导器/systemd-boot/安全启动(90)、safe-安全(70)  in 1.0 8.4s
+
 [understanding] understand: question='用UKI方式引导吗'
 [understanding] 直选(LLM①)成功 耗时=2.9s
 [understanding] 直选(LLM①): restated='用UKI方式引导吗？' domain=in paths=[('bootup-系统启动/05-init阶段/引导器配置', 90, False), ('floor-底层不变/硬件/主板/固件', 85, False)] kids=[]
@@ -1948,41 +1992,8 @@ veto：
 [understanding] veto后: [('OS-基础信息/引导器/systemd-boot', 90, True), ('bootup-系统启动/02-bootloader阶段', 85, False)]
 [understanding] 输出: domain=in restated='用UKI方式引导吗？' paths=[('OS-基础信息/引导器/systemd-boot', 90, True), ('bootup-系统启动/02-bootloader阶段', 85, False)] 总耗时=5.6s
 ✓ [ki2] 用UKI方式引导吗                  引导器 → OS-基础信息/引导器/systemd-boot(90)、bootup-系统启动/02-bootloader阶段(85)  in 1.0 5.6s
-[understanding] understand: question='内核版本是多少'
-[understanding] 直选(LLM①)成功 耗时=3.6s
-[understanding] 直选(LLM①): restated='内核版本是多少' domain=in paths=[('OS-基础信息/内核/内核版本', 95, True)] kids=[]
-[understanding] 直选纠偏(_normalize): [('OS-基础信息/内核', 85, True)]
-[understanding] _recall: direct=['OS-基础信息/内核']
-[understanding] _recall: question='内核版本是多少' maximal=['版本', '内核']
-[understanding] 词证 top8: [('floor-底层不变/硬件/主板/固件', 14.2, 1), ('OS-基础信息/init系统', 14.2, 1), ('floor-底层不变/OS发行版', 14.2, 1), ('OS-基础信息', 14.2, 1), ('OS-基础信息/内核', 4.8, 1), ('OS-基础信息/内核/安全/加解密', 4.8, 0), ('OS-基础信息/内核/安全/攻击面削减', 4.8, 0), ('OS-基础信息/内核/安全/自身加固', 4.8, 0)]
-[understanding] embedding top5: ['floor-底层不变/硬件/cpu', 'OS-基础信息/内核/内核模块', 'floor-底层不变/硬件/存储/内存', 'bootup-系统启动/03-内核阶段/内存管理', 'floor-底层不变/硬件/主板/固件']
-[understanding] 候选池: ['OS-基础信息/内核', 'floor-底层不变/硬件/主板/固件', 'OS-基础信息/init系统', 'floor-底层不变/OS发行版', 'OS-基础信息', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固']
-[understanding] 精排(LLM②): [('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, False)] 耗时=2.3s
-[understanding] _route_veto: question='内核版本是多少'
-[understanding] present=['版本', '内核'] maximal=['版本', '内核']
-[understanding] ② 豁免: OS-基础信息/内核 自有词元覆盖 ['内核'] → 保留
-[understanding] ② 豁免: floor-底层不变/OS发行版 自有词元覆盖 ['版本'] → 保留
-[understanding] veto后: [('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, True)]
-[understanding] 输出: domain=in restated='内核版本是多少' paths=[('OS-基础信息/内核', 98, True), ('floor-底层不变/OS发行版', 95, True)] 总耗时=6.0s
-✓ [ki2] 内核版本是多少                    内核 → OS-基础信息/内核(98)、floor-底层不变/OS发行版(95)  in 1.0 6.0s
-[understanding] understand: question='内核源码用的是哪个包'
-[understanding] 直选(LLM①)成功 耗时=4.5s
-[understanding] 直选(LLM①): restated='内核源代码是通过哪个包编译的？' domain=in paths=[('OS-基础信息/内核/源码构建', 90, False), ('pkg-软件信息/已装清单/已安装的包', 85, False)] kids=[]
-[understanding] 直选纠偏(_normalize): [('OS-基础信息/内核', 80, False), ('pkg-软件信息/已装清单', 75, False)]
-[understanding] _recall: direct=['OS-基础信息/内核', 'pkg-软件信息/已装清单']
-[understanding] _recall: question='内核源码用的是哪个包' maximal=['内核']
-[understanding] 词证 top8: [('OS-基础信息/内核', 4.8, 1), ('OS-基础信息/内核/安全/加解密', 4.8, 0), ('OS-基础信息/内核/安全/攻击面削减', 4.8, 0), ('OS-基础信息/内核/安全/自身加固', 4.8, 0), ('OS-基础信息/内核/安全/访问控制', 4.8, 0), ('OS-基础信息/内核/内核启动', 4.8, 0), ('OS-基础信息/内核/内核模块', 4.8, 0), ('OS-基础信息/内核/内核配置', 4.8, 0)]
-[understanding] embedding top5: ['OS-基础信息/initramfs/内核端', 'OS-基础信息/内核/内核模块', 'OS-基础信息/内核/内置功能', 'OS-基础信息/内核/内核配置', 'OS-基础信息/initramfs']
-[understanding] 候选池: ['OS-基础信息/内核', 'pkg-软件信息/已装清单', 'OS-基础信息/内核/安全/加解密', 'OS-基础信息/内核/安全/攻击面削减', 'OS-基础信息/内核/安全/自身加固', 'OS-基础信息/内核/安全/访问控制', 'OS-基础信息/内核/内核启动', 'OS-基础信息/内核/内核模块']
-[understanding] 精排(LLM②): [('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)] 耗时=3.2s
-[understanding] _route_veto: question='内核源码用的是哪个包'
-[understanding] present=['内核'] maximal=['内核']
-[understanding] ④ 无改道: pkg-软件信息/已装清单 → 保留
-[understanding] ② 豁免: OS-基础信息/内核/安全/自身加固 自有词元覆盖 ['内核'] → 保留
-[understanding] ② 豁免: OS-基础信息/内核/内核模块 自有词元覆盖 ['内核'] → 保留
-[understanding] veto后: [('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)]
-[understanding] 输出: domain=in restated='内核源代码是通过哪个包编译的？' paths=[('pkg-软件信息/已装清单', 98, True), ('OS-基础信息/内核/安全/自身加固', 95, False), ('OS-基础信息/内核/内核模块', 80, False)] 总耗时=7.9s
-✓ [ki2] 内核源码用的是哪个包                 内核 → pkg-软件信息/已装清单(98)、OS-基础信息/内核/安全/自身加固(95)  in 1.0 7.9s
+000000000000000000000000000000000000000000000000000000000000000000000000000000
+
 [understanding] understand: question='内核build配置支持NTFS吗'
 [understanding] 直选(LLM①)成功 耗时=5.9s
 [understanding] 直选(LLM①): restated='内核build配置是否支持NTFS文件系统？' domain=in paths=[('OS-基础信息/内核/本机驱动', 90, False), ('pkg-软件信息/分类法', 85, False)] kids=[]

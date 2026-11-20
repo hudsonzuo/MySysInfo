@@ -17,7 +17,7 @@ VETO_CONFORMITY_CAP = 80
 
 # D5：LEAF_PAT 只管 leaf 判定；INTENT_PAT 只管证据加权（词表未认领时的回落）
 LEAF_PAT = re.compile(
-    r"(多少|哪些|什么型号|什么规格|还剩|占用|当前|现在|列出|开了|用了|版本是|多大|多快|状态|清单|日志)"
+    r"(多少|哪些|什么型号|什么规格|还剩|占用|当前|现在|列出|开了|用了|版本是|多大|多快|状态|清单|日志|支持)"
 )
 CONCEPT_PAT = re.compile(
     r"(什么是|指什么|为什么|原理|概念|介绍|概述|总结|思路|方法论|怎么理解|区别|详解|讲解|有哪些方面|哪些方面|"
@@ -117,14 +117,21 @@ def _clamp(n: int) -> int:
     return max(0, min(100, int(n)))
 
 
-def _safe_restated(restated: str, question: str) -> str:
-    """restated 与提问零重叠（词元大杂烩）时回退原文（D3）。"""
+def _safe_restated(restated: str, question: str, index: TreeIndex | None = None) -> str:
+    """restated 校验（D3+F4）：字符重叠过低，或提问中的 subject 级主题词被改写丢弃（键盘≠输入法）时回退原文。"""
     if not restated:
         return question
     r, q = set(_nospace(restated)), set(_nospace(question))
-    if not q or len(r & q) * 2 >= len(q):
-        return restated
-    return question
+    if not q or len(r & q) * 2 < len(q):
+        return question
+    if index is not None:
+        r_ns, q_ns = _nospace(restated), _nospace(question)
+        for info in index.key_info.values():
+            for t in info.get("subject", []):
+                t_ns = _nospace(t)
+                if len(t_ns) >= 2 and t_ns in q_ns and t_ns not in r_ns:
+                    return question
+    return restated
 
 
 def _nospace(s: str) -> str:
@@ -353,6 +360,23 @@ def _veto_redirect(path: str, maximal: set[str], present: set[str], index: TreeI
     return None
 
 
+def _subject_backstop(paths: list[PathScore], question: str,
+                      index: TreeIndex) -> list[PathScore]:
+    """F3 subject 字面保底：提问含某节点 subject（≥2字）而精排未选 → len<3 时末位并入。"""
+    qns = _nospace(question)
+    chosen = {p.path for p in paths}
+    for p in sorted(index.leaves):
+        if p in chosen or len(paths) >= MAX_PATHS:
+            continue
+        for t in index.terms_by_class(p)["subject"]:
+            t_ns = _nospace(t)
+            if len(t_ns) >= 2 and t_ns in qns:
+                paths.append(PathScore(path=p, conformity=FALLBACK_CONFORMITY,
+                                       leaf=index.is_leaf(p)))
+                break
+    return paths
+
+
 def _route_veto(paths: list[PathScore], question: str, index: TreeIndex, *,
                 debug: bool | None = None) -> list[PathScore]:
     """护栏④：route 改道（D4'/D5）。自身route显式排除 > 自有词元豁免 > 祖先route改道。"""
@@ -474,7 +498,7 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
             last = out
             continue
         direct = out
-        direct.restated = _safe_restated(direct.restated, question)
+        direct.restated = _safe_restated(direct.restated, question, index)
         if debug:
             _dbg(f"直选(LLM①)成功 耗时={time.monotonic() - t_call:.1f}s")
         break
@@ -482,7 +506,7 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
         _dbg(f"直选(LLM①): restated={direct.restated!r} domain={direct.domain} "
              f"paths={_ps_brief(direct.paths)} kids={direct.expected_kids}")
     if direct is None:
-        restated = _safe_restated(last.restated if last and last.restated else "", question)
+        restated = _safe_restated(last.restated if last and last.restated else "", question, index)
         candidates = _recall(question, index, [], client=client, debug=cascade)
         paths: list[PathScore] | None = None
         if len(candidates) > 1:
@@ -553,4 +577,5 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
             _dbg(f"单候选跳过精排: {_ps_brief(direct.paths)}")
     direct.paths = _leaf_fix(direct.paths, question, index)
     direct.paths = _route_veto(direct.paths, question, index, debug=cascade)
+    direct.paths = _subject_backstop(direct.paths, question, index)
     return _finish(direct)

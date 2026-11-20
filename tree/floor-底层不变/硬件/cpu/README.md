@@ -29,3 +29,9 @@
 ## 工具  
   
 TOOL:`lscpu`、`grep model /proc/cpuinfo`  
+
+## 传感器与风扇
+
+- TOOL:`sensors`（lm_sensors；温度/风扇转速一览）
+- TOOL:`cat /proc/acpi/thermal_zone/*/temp`
+

@@ -8,6 +8,7 @@ from test_llm import FakeClient
 from test_treeindex import build_tree
 
 from mysysinfo.understanding import (
+    CONCEPT_PAT,
     UOut,
     PathScore,
     _recall,
@@ -138,6 +139,36 @@ class TestUnderstand(unittest.TestCase):
         self.assertEqual(out.domain, "in")
         self.assertEqual(out.paths[0].path, "net-网络/基础配置/无线")
         self.assertTrue(60 <= out.paths[0].conformity <= 85)
+
+    def test_subject_backstop_appends_missed_owner(self):
+        im = self.root / "p-输入" / "输入法"
+        im.mkdir(parents=True)
+        (im / "README.md").write_text("# 输入法", encoding="utf-8")
+        (im / "keys.md").write_text("subject: 输入法\nintent: 状态\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, True)]),
+                        rjson(paths=[("net-网络/通达检查", 90, True)])])
+        out = understand("输入法状态正常吗", idx, client=c)
+        got = [p.path for p in out.paths]
+        self.assertIn("p-输入/输入法", got)
+
+    def test_safe_restated_rejects_dropped_subject(self):
+        from mysysinfo.understanding import _safe_restated
+        im = self.root / "p-输入" / "输入法"
+        im.mkdir(parents=True)
+        (im / "keys.md").write_text("subject: 输入法\nintent: 状态\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        self.assertEqual(_safe_restated("键盘输入状态是否正常", "输入法状态正常吗", idx),
+                         "输入法状态正常吗")
+        self.assertEqual(_safe_restated("磁盘剩余空间还有多少", "磁盘剩多少？", idx),
+                         "磁盘剩余空间还有多少")
+
+    def test_leaf_heuristic_support_pattern(self):
+        c = FakeClient([ujson(paths=[("net-网络/通达检查", 85, False)]),
+                        rjson(paths=[("net-网络/通达检查", 85, False)])])
+        out = understand("这个系统支持打印机吗", self.idx, client=c)
+        self.assertTrue(out.paths[0].leaf)
+        self.assertFalse(CONCEPT_PAT.search("这个系统支持打印机吗"))
 
     def test_leaf_heuristic_rules(self):
         c = FakeClient([ujson(paths=[("net-网络/通达检查", 90, False)]),

@@ -1,11 +1,42 @@
 from types import SimpleNamespace
+import sys
+import time
 
+from . import config
 from .composer import ComposeResult, compose, compose_out_of_domain
+from .executor import ExecResult, run_all
 from .llm import make_client
-from .planner import plan
-from .executor import run_all
+from .planner import PlanResult, plan
 from .treeindex import TreeIndex
 from .understanding import understand
+
+
+def _dbg(msg: str) -> None:
+    print(f"[agent] {msg}", file=sys.stderr, flush=True)
+
+
+def _loop_decision(plan_res: PlanResult | None,
+                   exec_results: list[ExecResult]) -> tuple[bool, list[tuple[str, str]], set[str], set[str]]:
+    """D8 触发判定：触发={blocked,missing}；timeout/exit≠0 仅入上下文（§5.5 口径）。"""
+    blocked = list(plan_res.blocked) if plan_res else []
+    missing = [(r.cmd, f"工具未安装：{r.missing_bin}") for r in exec_results if r.status == "missing"]
+    context = blocked + missing + [
+        (r.cmd, f"status={r.status} exit={r.exit_code}")
+        for r in exec_results
+        if r.status == "timeout" or (r.status == "ok" and r.exit_code not in (0, None))
+    ]
+    trigger = bool(blocked or missing)
+    exclude: set[str] = {pc.cmd for pc in plan_res.commands} if plan_res else set()
+    exclude |= {c for c, _ in blocked}
+    missing_bins: set[str] = set()
+    for r in exec_results:
+        if r.status == "missing" and r.missing_bin:
+            missing_bins.update(r.missing_bin.split(","))
+    return trigger, context, exclude, missing_bins
+
+
+def _uses_missing_bin(pc, missing_bins: set[str]) -> bool:
+    return bool(pc.tool and any(s.name in missing_bins for s in pc.tool.segs))
 
 
 def _collab_compose(restated: str, res) -> ComposeResult:
@@ -27,6 +58,62 @@ class Agent:
         self.collab_client = collab_client
         self.last = SimpleNamespace(u=None, plan=None, exec=[], collab=None)
 
+    def _plan_and_run(self, question: str, u):
+        debug = config.debug_on("_plan_and_run")
+        t0 = time.monotonic()
+        cascade = debug or None
+        plan_res = None
+        exec_results: list[ExecResult] = []
+        if not any(p.leaf for p in u.paths):
+            if debug:
+                _dbg("无 leaf 路径 → 跳过 P/E")
+            return plan_res, exec_results
+        if debug:
+            _dbg(f"leaf 路径 {[p.path for p in u.paths if p.leaf]} → plan()")
+        plan_res = plan(question, self.index, u.paths, client=self.client,
+                        debug=cascade)
+        if debug:
+            _dbg(f"S1 结果: {len(plan_res.commands)} 条命令, {len(plan_res.blocked)} 被拦"
+                 f"  耗时={time.monotonic() - t0:.1f}s")
+        if plan_res.commands:
+            exec_results = run_all(plan_res.commands)
+            if debug:
+                for r in exec_results:
+                    _dbg(f"  exec [{r.status}] exit={r.exit_code} {r.cmd[:60]}")
+        budget_left = config.MAX_COMMANDS_PER_TURN - len(plan_res.commands)
+        trigger, failures, exclude, missing_bins = _loop_decision(plan_res, exec_results)
+        if debug:
+            _dbg(f"D8 回路判定: trigger={trigger} budget_left={budget_left} "
+                 f"failures={len(failures)} missing_bins={missing_bins or '无'}")
+        if not (trigger and budget_left > 0):
+            if debug:
+                _dbg(f"总耗时={time.monotonic() - t0:.1f}s")
+            return plan_res, exec_results
+        if debug:
+            _dbg(f"→ 重规划（排除 {len(exclude)} 条已试命令, "
+                 f"失败上下文 {len(failures)} 条）")
+        plan2 = plan(question, self.index, u.paths, client=self.client,
+                     previous_failures=failures, exclude=exclude, debug=cascade)
+        new_cmds = [pc for pc in plan2.commands
+                    if pc.cmd not in exclude and not _uses_missing_bin(pc, missing_bins)]
+        new_cmds = new_cmds[:budget_left]
+        if debug:
+            _dbg(f"重规划产出 {len(plan2.commands)} 条 → 过滤后新增 {len(new_cmds)} 条")
+        if not new_cmds:
+            if debug:
+                _dbg(f"无新增 → 不执行  总耗时={time.monotonic() - t0:.1f}s")
+            return plan_res, exec_results
+        exec_results = exec_results + run_all(new_cmds)
+        plan_res.commands = plan_res.commands + new_cmds
+        seen_blocked = {b[0] for b in plan_res.blocked}
+        plan_res.blocked = plan_res.blocked + [b for b in plan2.blocked if b[0] not in seen_blocked]
+        if debug:
+            for r in exec_results[len(exec_results) - len(new_cmds):]:
+                _dbg(f"  exec+ [{r.status}] exit={r.exit_code} {r.cmd[:60]}")
+            _dbg(f"合并后: {len(plan_res.commands)} 条命令, {len(exec_results)} 条执行记录"
+                 f"  总耗时={time.monotonic() - t0:.1f}s")
+        return plan_res, exec_results
+
     def chat(self, question: str, force_collab: bool = False) -> ComposeResult:
         u = understand(question, self.index, client=self.client)
         restated = u.restated or question
@@ -46,12 +133,6 @@ class Agent:
         elif u.domain == "out":
             self.last = SimpleNamespace(u=u, plan=None, exec=[], collab=None)
             return compose_out_of_domain(question, restated=restated)
-        leaf_paths = [p for p in u.paths if p.leaf]
-        plan_res = None
-        exec_results = []
-        if leaf_paths:
-            plan_res = plan(question, self.index, u.paths, client=self.client)
-            if plan_res.commands:
-                exec_results = run_all(plan_res.commands)
+        plan_res, exec_results = self._plan_and_run(question, u)
         self.last = SimpleNamespace(u=u, plan=plan_res, exec=exec_results, collab=None)
         return compose(question, u, plan_res, exec_results, index=self.index, client=self.client)

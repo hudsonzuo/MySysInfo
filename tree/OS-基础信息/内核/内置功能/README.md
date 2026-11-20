@@ -50,4 +50,9 @@
   
 - "支持btrfs吗" → 本节点（=y，直接可用）  
 - "支持NTFS吗" → =m，见 ../内核模块/（自动加载）+ 06（ntfs3g）  
-- "能休眠吗" → 本节点（HIBERNATION=y；swap 8G ≥ 内存16G 的一半，休眠需 swap ≥ 内存，**不满足**）  
+- "能休眠吗" → 本节点（HIBERNATION=y；swap 8G ≥ 内存16G 的一半，休眠需 swap ≥ 内存，**不满足**）
+
+## 调查方法
+
+- `zcat /proc/config.gz | grep -i <fs名>`
+- `cat /proc/filesystems`

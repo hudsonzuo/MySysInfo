@@ -15,7 +15,7 @@ def _dbg(msg: str) -> None:
     print(f"[executor] {msg}", file=sys.stderr, flush=True)
 
 SEG_OPS = ("|", ";", "&&", "||")
-REDIR_OP = re.compile(r"^(>|>>|>&|&>|<>|<<)$")
+REDIR_OP = re.compile(r"^(>|>>|>&|&>|<>|<<|>\||&>>)$")
 FD_NUM = re.compile(r"^&?\d+$")
 SUBST_DEPTH_MAX = 5
 
@@ -132,6 +132,49 @@ def _check_redirects(toks: list[str]) -> tuple[bool, str]:
     return True, ""
 
 
+def _check_argv(bin_name: str, args: list[str]) -> tuple[bool, str]:
+    """单段字段级检查（name/args 直查；static_check 与 check_tool 共用同一规则源）。"""
+    if bin_name in config.DENY_BINS:
+        return False, f"禁用命令 {bin_name}"
+    if bin_name in config.DENY_EXEC_BINS:
+        return False, f"禁用解释器/多路复用器 {bin_name}（防内联不可见载荷）"
+    if any(bin_name.startswith(p) for p in config.DENY_BIN_PREFIXES):
+        return False, f"禁用命令 {bin_name}"
+    if bin_name == "systemctl":
+        sub = next((a for a in args if not a.startswith("-")), "")
+        if not sub:
+            for a in args:
+                cand = a.lstrip("-")
+                if cand and any(cand == s or cand.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
+                    sub = cand
+                    break
+        if not any(sub == s or sub.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
+            return False, f"systemctl 仅允许只读子命令（{sub}）"
+    if bin_name in config.SUBCMD_READONLY:
+        allowed = config.SUBCMD_READONLY[bin_name]
+        if not any(a in allowed for a in args):
+            return False, f"{bin_name} 仅允许只读参数（{'/'.join(allowed)}）"
+    if bin_name in config.NET_READONLY_BINS:
+        writes = config.NET_WRITE_TOKENS[bin_name]
+        hit = next((a for a in args if a in writes), None)
+        if hit:
+            return False, f"{bin_name} 仅允许只读子命令（写动词 {hit!r} 被拒）"
+    if bin_name in ("sed", "awk") and any(a in config.INPLACE_FLAGS for a in args):
+        return False, f"{bin_name} 禁止就地修改"
+    if bin_name == "find" and any(a in config.FIND_DENY_ARGS for a in args):
+        return False, "find 禁止 -delete/-exec"
+    return True, ""
+
+
+def check_tool(tool) -> tuple[bool, str]:
+    """Tool 段列表字段级检查（§5.3/T6）：name/args 直查，无需字符串解析。"""
+    for seg in tool.segs:
+        ok, reason = _check_argv(seg.name, list(seg.args))
+        if not ok:
+            return False, reason
+    return True, ""
+
+
 def static_check(cmd: str, _depth: int = 0) -> tuple[bool, str]:
     if _depth > SUBST_DEPTH_MAX:
         return False, "命令替换嵌套过深"
@@ -160,28 +203,9 @@ def static_check(cmd: str, _depth: int = 0) -> tuple[bool, str]:
         if not argv:
             continue
         bin_name = os.path.basename(argv[0])
-        if bin_name in config.DENY_BINS:
-            return False, f"禁用命令 {bin_name}"
-        if any(bin_name.startswith(p) for p in config.DENY_BIN_PREFIXES):
-            return False, f"禁用命令 {bin_name}"
-        if bin_name == "systemctl":
-            sub = next((a for a in argv[1:] if not a.startswith("-")), "")
-            if not any(sub == s or sub.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
-                return False, f"systemctl 仅允许只读子命令（{sub}）"
-        if bin_name in config.SUBCMD_READONLY:
-            allowed = config.SUBCMD_READONLY[bin_name]
-            if not any(a in allowed for a in argv[1:]):
-                return False, f"{bin_name} 仅允许只读参数（{'/'.join(allowed)}）"
-        if bin_name in config.NET_READONLY_BINS:
-            writes = config.NET_WRITE_TOKENS[bin_name]
-            hit = next((a for a in argv[1:] if a in writes), None)
-            if hit:
-                return False, f"{bin_name} 仅允许只读子命令（写动词 {hit!r} 被拒）"
-        args = argv[1:]
-        if bin_name in ("sed", "awk") and any(a in config.INPLACE_FLAGS for a in args):
-            return False, f"{bin_name} 禁止就地修改"
-        if bin_name == "find" and any(a in config.FIND_DENY_ARGS for a in args):
-            return False, "find 禁止 -delete/-exec"
+        ok, reason = _check_argv(bin_name, argv[1:])
+        if not ok:
+            return False, reason
     return True, ""
 
 
@@ -285,5 +309,85 @@ def run(cmd: str, purpose: str = "", *, timeout_s: float | None = None, cap: int
                       duration_ms=duration_ms, output=out, truncated=truncated)
 
 
+def run_tool(tool, purpose: str = "", *, timeout_s: float | None = None,
+             cap: int | None = None) -> ExecResult:
+    """T7 argv 直执行：segs→Popen 链接管道，bash 退场（§5.3/§6.2 绕过面根治）。
+
+    discard 映射：""≡"2>&1"=合并（I4）；"2>/dev/null"=stderr 丢弃；">/dev/null"=stdout 丢弃。
+    归因：exit_code 取末段；超时逐段 kill。
+    """
+    miss = [s.name for s in tool.segs if not shutil.which(s.name)]
+    if miss:
+        names = ",".join(miss)
+        print(f"【求助】请管理员考虑安装 {names}，用途：{purpose or tool.cmd}", flush=True)
+        return ExecResult(cmd=tool.cmd, purpose=purpose, status="missing", missing_bin=names,
+                          output=f"工具未安装：{names}")
+    ok, reason = check_tool(tool)
+    if not ok:
+        return ExecResult(cmd=tool.cmd, purpose=purpose, status="blocked", output=reason)
+    timeout_s = timeout_s if timeout_s is not None else config.CMD_TIMEOUT_S
+    cap = config.CMD_OUTPUT_CAP if cap is None else cap
+    t0 = time.monotonic()
+    procs: list[subprocess.Popen] = []
+    prev_stdout = None
+    try:
+        for i, seg in enumerate(tool.segs):
+            exe = shutil.which(seg.name)
+            last = i == len(tool.segs) - 1
+            stdout = subprocess.DEVNULL if (last and tool.discard == ">/dev/null") else subprocess.PIPE
+            stderr = subprocess.DEVNULL if tool.discard == "2>/dev/null" else subprocess.STDOUT
+            p = subprocess.Popen([exe, *seg.args], stdin=prev_stdout, stdout=stdout,
+                                 stderr=stderr, env={**os.environ, **tool.env},
+                                 text=True, errors="replace")
+            if prev_stdout is not None:
+                prev_stdout.close()
+            procs.append(p)
+            prev_stdout = p.stdout
+        out, _ = procs[-1].communicate(timeout=timeout_s)
+        for p in procs[:-1]:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+    except subprocess.TimeoutExpired:
+        for p in procs:
+            try:
+                os.kill(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        for p in procs:
+            try:
+                p.communicate(timeout=2)
+            except Exception:
+                p.kill()
+        return ExecResult(cmd=tool.cmd, purpose=purpose, status="timeout",
+                          duration_ms=int((time.monotonic() - t0) * 1000),
+                          output=f"执行超时（>{timeout_s}s），已终止")
+    duration_ms = int((time.monotonic() - t0) * 1000)
+    out = out or ""
+    truncated = len(out) > cap
+    if truncated:
+        out = out[:cap]
+    rc = procs[-1].returncode
+    if rc == 126:
+        return ExecResult(cmd=tool.cmd, purpose=purpose, status="denied",
+                          exit_code=rc, duration_ms=duration_ms,
+                          output=out or "无执行权限", truncated=truncated)
+    if rc == 127:
+        return ExecResult(cmd=tool.cmd, purpose=purpose, status="missing",
+                          exit_code=rc, duration_ms=duration_ms,
+                          output=out or "命令未找到", truncated=truncated)
+    return ExecResult(cmd=tool.cmd, purpose=purpose, status="ok", exit_code=rc,
+                      duration_ms=duration_ms, output=out, truncated=truncated)
+
+
 def run_all(cmds, debug: bool | None = None) -> list[ExecResult]:
-    return [run(c.cmd, c.purpose, debug=debug) for c in cmds]
+    results = []
+    for c in cmds:
+        tool = getattr(c, "tool", None)
+        if config.PIPE_EXEC and tool is not None:
+            results.append(run_tool(tool, c.purpose))
+        else:
+            results.append(run(c.cmd, c.purpose, debug=debug))
+    return results

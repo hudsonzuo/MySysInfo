@@ -65,4 +65,10 @@
 ## 机制备注  
   
 - 签名强制：MODULE_SIG_FORCE=y（SHA512）→ 上表模块均带构建签名；树外模块（nvidia）经 gentoo modules-sign 重签  
-- 依赖：modules.dep（depmod 重算）；按需加载：udev/kmod + modprobe.d  
+- 依赖：modules.dep（depmod 重算）；按需加载：udev/kmod + modprobe.d
+
+## 调查方法
+
+- `lsmod`
+- `modinfo <模块名>`
+- `cat /proc/modules`

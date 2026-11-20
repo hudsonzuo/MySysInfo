@@ -6,6 +6,7 @@ OLLAMA_HOST = "http://localhost:11434"
 DEBUG = os.environ.get("MYSYSINFO_DEBUG", "").strip()
 EMBED_MODEL = "bge-m3"
 EMBED_TOPK = 5
+PIPE_EXEC = os.environ.get("MYSYSINFO_PIPE_EXEC", "") == "1"
 
 
 def debug_on(name: str) -> bool:
@@ -30,6 +31,11 @@ CMD_OUTPUT_CAP = 8192
 MAX_COMMANDS_PER_TURN = 5
 COMPOSER_CMD_OUT_CAP = 2048
 REF_README_CAP = 3072
+S2_MAT_TOK = 1500
+S2_DOC_TOK = 1000
+S2_TOTAL_TOK = 5000
+S2_BATCH = 4
+S2_BATCHES = 2
 
 DEFAULT_TTL_DAYS = 30
 
@@ -37,6 +43,7 @@ DENY_TOKENS = ("\n",)
 SYSTEMCTL_READ_SUBCMDS = (
     "status", "list-units", "list-unit-files", "list-dependencies", "list-timers",
     "list-sockets", "list-jobs", "get-default", "show", "cat", "is-", "help",
+    "failed",
 )
 SUBCMD_READONLY = {
     "passwd": ("-S", "--status"),
@@ -64,6 +71,11 @@ DENY_BINS = frozenset({
     "apt", "apt-get", "emerge", "pacman", "dnf", "yum", "zypper", "snap",
     "flatpak", "pip", "pip3", "npm", "yarn", "pnpm", "gem", "cargo",
     "make", "gmake", "gcc", "cc", "g++",
+})
+DENY_EXEC_BINS = frozenset({
+    "sh", "bash", "dash", "zsh", "ksh", "ash", "csh", "tcsh",
+    "python", "python3", "perl", "ruby", "lua",
+    "xargs", "busybox", "eval", "exec",
 })
 DENY_BIN_PREFIXES = ("mkfs.",)
 INPLACE_FLAGS = frozenset({"-i", "--in-place"})

@@ -1,9 +1,11 @@
 import contextlib
 import io
 import unittest
+from unittest import mock
 
 from mysysinfo import config
-from mysysinfo.executor import missing_bins, run, static_check
+from mysysinfo.contract import import_tools
+from mysysinfo.executor import check_tool, missing_bins, run, run_all, run_tool, static_check
 
 
 class TestStaticCheckAllow(unittest.TestCase):
@@ -136,6 +138,19 @@ class TestStaticCheckBlock(unittest.TestCase):
         ):
             ok, reason = static_check(cmd)
             self.assertFalse(ok, f"{cmd} 应拦截，实际：{ok} {reason}")
+
+    def test_systemctl_flag_style_readonly(self):
+        # N1 回归：旗标式只读调用（systemctl --failed 等价 list-units --state=failed）
+        for cmd in ("systemctl --failed --no-pager", "systemctl --failed",
+                    "systemctl list-units --state=failed --no-pager"):
+            ok, reason = static_check(cmd)
+            self.assertTrue(ok, f"{cmd} 应放行：{reason}")
+        ok, _ = static_check("systemctl mask nginx")
+        self.assertFalse(ok)
+
+    def test_systemctl_write_flag_blocked(self):
+        ok, _ = static_check("systemctl --now enable nginx")
+        self.assertFalse(ok)
 
     def test_redirect_and_substitution(self):
         for cmd in (
@@ -271,18 +286,104 @@ class TestRun(unittest.TestCase):
         self.assertLessEqual(len(r.output), config.CMD_OUTPUT_CAP)
 
     def test_runtime_denied_126(self):
-        r = run('sh -c "exit 126"')
+        import subprocess as _sp
+
+        class FakeProc:
+            pid = 1
+            returncode = 126
+
+            def communicate(self, **kw):
+                return "", None
+
+        with mock.patch.object(_sp, "Popen", return_value=FakeProc()):
+            r = run("true")
         self.assertEqual(r.status, "denied")
         self.assertEqual(r.exit_code, 126)
 
-    def test_runtime_missing_127(self):
-        r = run('sh -c "exit 127"')
+    def test_runtime_missing_precheck(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = run("definitely_missing_xyz_x9 -l")
         self.assertEqual(r.status, "missing")
-        self.assertEqual(r.exit_code, 127)
 
     def test_partial_permission_output_stays_ok(self):
         r = run("cat /proc/cpuinfo | head -2")
         self.assertEqual(r.status, "ok")
+
+
+class TestCheckTool(unittest.TestCase):
+    def _ct(self, line):
+        return check_tool(import_tools(line)[0])
+
+    def test_parity_with_static_check(self):
+        blocked = ["rm -rf /tmp/x", "nmcli device wifi connect x",
+                   "ip link set wlo1 up", "find / -name x -delete", "sed -i s/a/b/ f",
+                   "systemctl mask nginx",
+                   "sh -c 'rm -rf /tmp/x'", "bash -c 'echo x'",
+                   "echo /tmp/x | xargs rm", "busybox rm -rf /tmp/x",
+                   "python3 -c 'print(1)'", "eval 'echo x'"]
+        for line in blocked:
+            ok_s, _ = static_check(line)
+            self.assertFalse(ok_s, line)
+            self.assertFalse(self._ct(line)[0], line)
+        allowed = ["free -h", "LC_ALL=C lscpu | grep Model",
+                   "systemctl --failed --no-pager", "cat a 2>/dev/null | grep x"]
+        for line in allowed:
+            self.assertTrue(static_check(line)[0], line)
+            self.assertTrue(self._ct(line)[0], line)
+
+
+class TestRunTool(unittest.TestCase):
+    def _rt(self, line, **kw):
+        return run_tool(import_tools(line)[0], **kw)
+
+    def test_simple(self):
+        r = self._rt("echo hello")
+        self.assertEqual(r.status, "ok")
+        self.assertEqual(r.output.strip(), "hello")
+
+    def test_pipe_chain(self):
+        r = self._rt("echo hello | grep hello")
+        self.assertEqual(r.status, "ok")
+        self.assertEqual(r.output.strip(), "hello")
+
+    def test_env_applied(self):
+        r = run_tool(import_tools("printenv LC_ALL")[0].model_copy(
+            update={"env": {"LC_ALL": "C"}}))
+        self.assertEqual(r.output.strip(), "C")
+
+    def test_discard_stderr(self):
+        r = self._rt("ls /definitely_not_exist_xyz 2>/dev/null")
+        self.assertEqual(r.output, "")
+        r2 = self._rt("ls /definitely_not_exist_xyz")
+        self.assertNotEqual(r2.output, "")
+
+    def test_blocked_and_missing(self):
+        self.assertEqual(self._rt("rm -rf /tmp/x").status, "blocked")
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = self._rt("definitely_missing_xyz_x9 -l")
+        self.assertEqual(r.status, "missing")
+
+    def test_brace_not_expressible(self):
+        # T7：{rm,-rf} 在契约层即不可表达（name 字符白名单）——bash 花括号展开无生成路径
+        self.assertEqual(import_tools("{rm,-rf} /tmp/x"), [])
+
+    def test_timeout_kills_chain(self):
+        r = self._rt("sleep 5 | cat", timeout_s=1)
+        self.assertEqual(r.status, "timeout")
+
+    def test_run_all_routes_on_flag(self):
+        from mysysinfo import executor as ex
+        from mysysinfo.planner import PlannedCommand
+        pc = PlannedCommand(cmd="echo hi", purpose="t", source_path="p",
+                            tool=import_tools("echo hi")[0])
+        with mock.patch.object(config, "PIPE_EXEC", True), \
+                mock.patch.object(ex, "run_tool", side_effect=lambda t, p: "ARGV"), \
+                mock.patch.object(ex, "run", side_effect=lambda c, p, **k: "SHELL"):
+            self.assertEqual(run_all([pc]), ["ARGV"])
+        with mock.patch.object(config, "PIPE_EXEC", False), \
+                mock.patch.object(ex, "run_tool", side_effect=lambda t, p: "ARGV"), \
+                mock.patch.object(ex, "run", side_effect=lambda c, p, **k: "SHELL"):
+            self.assertEqual(run_all([pc]), ["SHELL"])
 
 
 class TestDebug(unittest.TestCase):

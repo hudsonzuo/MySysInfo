@@ -58,19 +58,19 @@ class Agent:
         self.collab_client = collab_client
         self.last = SimpleNamespace(u=None, plan=None, exec=[], collab=None)
 
-    def _plan_and_run(self, question: str, u):
-        debug = config.debug_on("_plan_and_run")
+    def _plan_and_run(self, question: str, u_out):
+        debug = config.debug_on("plan")
         t0 = time.monotonic()
         cascade = debug or None
         plan_res = None
         exec_results: list[ExecResult] = []
-        if not any(p.leaf for p in u.paths):
+        if not any(p.leaf for p in u_out.paths):
             if debug:
                 _dbg("无 leaf 路径 → 跳过 P/E")
             return plan_res, exec_results
         if debug:
-            _dbg(f"leaf 路径 {[p.path for p in u.paths if p.leaf]} → plan()")
-        plan_res = plan(question, self.index, u.paths, client=self.client,
+            _dbg(f"leaf 路径 {[p.path for p in u_out.paths if p.leaf]} → plan()")
+        plan_res = plan(question, self.index, u_out.paths, client=self.client,
                         debug=cascade)
         if debug:
             _dbg(f"S1 结果: {len(plan_res.commands)} 条命令, {len(plan_res.blocked)} 被拦"
@@ -92,7 +92,7 @@ class Agent:
         if debug:
             _dbg(f"→ 重规划（排除 {len(exclude)} 条已试命令, "
                  f"失败上下文 {len(failures)} 条）")
-        plan2 = plan(question, self.index, u.paths, client=self.client,
+        plan2 = plan(question, self.index, u_out.paths, client=self.client,
                      previous_failures=failures, exclude=exclude, debug=cascade)
         new_cmds = [pc for pc in plan2.commands
                     if pc.cmd not in exclude and not _uses_missing_bin(pc, missing_bins)]
@@ -115,24 +115,24 @@ class Agent:
         return plan_res, exec_results
 
     def chat(self, question: str, force_collab: bool = False) -> ComposeResult:
-        u = understand(question, self.index, client=self.client)
-        restated = u.restated or question
-        if (u.domain == "out" or force_collab) and self.collab_client is not None:
-            res = self.collab_client.ask_around(question, u.expected_kids or None)
+        u_s = understand(question, self.index, client=self.client)
+        restated = u_s.restated or question
+        if (u_s.domain == "out" or force_collab) and self.collab_client is not None:
+            res = self.collab_client.ask_around(question, u_s.expected_kids or None)
             if res is not None:
-                self.last = SimpleNamespace(u=u, plan=None, exec=[], collab={
+                self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab={
                     "peer_id": res.peer_id, "task_id": res.task_id, "question": question,
                     "conformity": res.conformity, "reply_brief": res.reply[:200],
                 })
                 return _collab_compose(restated, res)
             collab = {"unmet": True, "question": question}
-            self.last = SimpleNamespace(u=u, plan=None, exec=[], collab=collab)
-            note = "（协作未达成：无应答agent，降级处理）" if u.domain == "out" else "（协作未达成，转本agent自行处理）"
-            if u.domain == "out":
+            self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab=collab)
+            note = "（协作未达成：无应答agent，降级处理）" if u_s.domain == "out" else "（协作未达成，转本agent自行处理）"
+            if u_s.domain == "out":
                 return compose_out_of_domain(question, restated=restated, collab_note=note)
-        elif u.domain == "out":
-            self.last = SimpleNamespace(u=u, plan=None, exec=[], collab=None)
+        elif u_s.domain == "out":
+            self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab=None)
             return compose_out_of_domain(question, restated=restated)
-        plan_res, exec_results = self._plan_and_run(question, u)
-        self.last = SimpleNamespace(u=u, plan=plan_res, exec=exec_results, collab=None)
-        return compose(question, u, plan_res, exec_results, index=self.index, client=self.client)
+        plan_res, exec_results = self._plan_and_run(question, u_s)
+        self.last = SimpleNamespace(u=u_s, plan=plan_res, exec=exec_results, collab=None)
+        return compose(question, u_s, plan_res, exec_results, index=self.index, client=self.client)

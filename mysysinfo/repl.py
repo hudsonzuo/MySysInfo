@@ -25,13 +25,13 @@ class Repl:
         self._quit_hinted = False
 
     def ask(self, question: str) -> str:
-        cr = self.agent.chat(question)
+        cr_chat = self.agent.chat(question)
         self.session.add_turn(question, self.agent.last.u, self.agent.last.plan,
-                              self.agent.last.exec, cr, collaboration=self.agent.last.collab)
+                              self.agent.last.exec, cr_chat, collaboration=self.agent.last.collab)
         self._quit_hinted = False
-        out = cr.reply
-        if cr.capability_notes:
-            out += "\n【工具能力拓展】" + "；".join(cr.capability_notes)
+        out = cr_chat.reply
+        if cr_chat.capability_notes:
+            out += "\n【工具能力拓展】" + "；".join(cr_chat.capability_notes)
         return out
 
     def cmd_save(self) -> str:

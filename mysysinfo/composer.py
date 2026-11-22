@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import re
 
 from pydantic import BaseModel
 
@@ -14,7 +15,10 @@ SYSTEM_C = (
     "analysis：工具调用过程叙述——路径与命令清单由系统自动前置，无需重复路径名；"
     "逐条简述命令执行情况（成功/无输出/无权限/未安装/超时/被拦截），无命令时简述回答依据；\n"
     "answer：回答正文。纪律：结论必须来自工具实测输出，参考知识仅作背景并可注明；"
+    "回答中的每个数值/型号/路径必须能在某条命令输出中逐字找到出处"
+    "（统计行数得到的计数须可复核；禁止把A命令的数值安到B命令的对象上；禁止拼接不同输出的数值）；"
     "命令执行成功且有输出时，回答必须基于该输出归纳，不得声称'未发现/没有列出'；"
+    "输出中不含所求数值时如实回答'本次未获取到'，不得引用参考知识中的历史数值冒充实测；"
     "analysis与answer的结论必须一致，不得自相矛盾；"
     "输出被截断时基于可见部分归纳并注明'（输出截断，仅统计可见部分）'；"
     "工具未覆盖的部分如实说明（需提权/未安装/超时），不得编造数值或字段；"
@@ -67,6 +71,42 @@ def _degenerate(out: COut, tool_mode: bool) -> bool:
     if tool_mode and out.tool_score <= 0:
         return True
     return False
+
+
+_NUM_RE = re.compile(r"\d+(?:\.\d+)?\s*[KMGTP]i?B?|\d{4,}|\d+\.\d+")
+
+
+def _unsourced_numbers(answer: str, question: str, exec_results: list[ExecResult]) -> list[str]:
+    """I 缺陷（1122）数值溯源：回答中的显著数值（≥4位/带小数/带单位）须见于工具输出或提问。
+
+    小整数计数（<1000）豁免——行数统计等合法聚合无法与幻觉机械区分。
+    """
+    def _ns(s: str) -> str:
+        return re.sub(r"[\s,，%％]", "", s)
+    outs = _ns(" ".join(r.output or "" for r in exec_results))
+    q = _ns(question)
+    ans = re.sub(r"(\d)\s+([KMGTP]i?B)", r"\1\2", answer)
+    bad: list[str] = []
+    for m in set(_NUM_RE.findall(ans)):
+        tok = _ns(m)
+        if len(tok) < 2:
+            continue
+        if tok in outs or tok in q:
+            continue
+        bad.append(m.strip())
+    return sorted(bad)[:5]
+
+
+def _degrade_digest(exec_results: list[ExecResult]) -> str:
+    """H 缺陷（1122）：降级时不再倾倒原始输出，改为每命令一行摘要。"""
+    parts: list[str] = []
+    for r in exec_results:
+        if r.status == "ok" and r.output.strip():
+            lines = [ln.strip() for ln in r.output.splitlines() if ln.strip()][:2]
+            parts.append(f"{r.cmd} → " + " / ".join(ln[:120] for ln in lines))
+        elif r.status != "ok":
+            parts.append(f"{r.cmd} → [{r.status}] {(r.output or '')[:60]}")
+    return "\n".join(parts) or "（工具无有效输出）"
 
 
 def collect_capability_notes(exec_results: list[ExecResult], plan_res: PlanResult | None) -> list[str]:
@@ -154,31 +194,43 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
     notes = collect_capability_notes(exec_results, plan_res)
     degraded = False
     header = build_analysis_header(u, plan_res, exec_results)
+    out: COut | None = None
 
+    user_msg = build_user_c(question, u, plan_res, exec_results, index)
     try:
-        user_msg = build_user_c(question, u, plan_res, exec_results, index)
-        out: COut | None = None
         for attempt in range(2):
             out = chat_structured(COut, SYSTEM_C, user_msg, client=client)
             if not _degenerate(out, tool_mode):
                 break
             user_msg += "\n\n注意：上一次输出的answer过短或analysis截断（语法约束下的退化输出）。请完整组织answer（数句以上）与analysis，不得只给极简片段。"
             out = None
-        if out is None:
-            raise LLMError("输出退化（answer过短/analysis截断）")
+    except LLMError:
+        # H 缺陷（1122）：传输性失败（超时/连接）整体重试一轮（复用注入 client）
+        try:
+            out = chat_structured(COut, SYSTEM_C, user_msg, client=client)
+            if _degenerate(out, tool_mode):
+                out = None
+        except LLMError:
+            out = None
+    if out is not None:
         narrative = out.analysis.strip()
         analysis = f"{header}。{narrative}" if narrative else header
         answer = out.answer.strip()
         tool_score = _clamp(out.tool_score) if tool_mode else 0
         self_score = _clamp(out.self_score)
-    except LLMError:
+        # I 缺陷（1122）：显著数值无工具出处 → 注记并压自评分
+        if tool_mode:
+            bad_nums = _unsourced_numbers(answer, question, exec_results)
+            if bad_nums:
+                notes.append(f"回答含工具输出未出现的数值（疑似幻觉，请复核）：{'、'.join(bad_nums)}")
+                self_score = min(self_score, 60)
+    else:
         degraded = True
-        analysis = f"{header}。组织模块LLM调用失败，降级为原始工具输出拼接"
-        ok_parts = [f"{r.cmd}:\n{r.output}" for r in exec_results if r.status == "ok" and r.output.strip()]
-        answer = "\n".join(ok_parts) if ok_parts else "（工具无有效输出）"
+        analysis = f"{header}。组织模块LLM调用失败，降级为逐命令摘要"
+        answer = _degrade_digest(exec_results)
         tool_score = 0 if not tool_mode else _clamp(round(100 * sum(1 for r in exec_results if r.status == "ok") / len(exec_results)))
         self_score = 40
-        notes.append("组织模块LLM降级，回答未经组织")
+        notes.append("组织模块LLM降级，回答为逐命令摘要")
 
     conformity = calc_conformity(path_score, tool_score, self_score, tool_mode)
     cr = ComposeResult(reply="", conformity=conformity, path_score=path_score, tool_score=tool_score,

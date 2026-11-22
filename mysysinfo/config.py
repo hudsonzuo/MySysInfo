@@ -45,6 +45,17 @@ SYSTEMCTL_READ_SUBCMDS = (
     "list-sockets", "list-jobs", "get-default", "show", "cat", "is-", "help",
     "failed",
 )
+# K 缺陷（1122）：systemd 家族 ctl 工具只读子命令白名单（裸调用=status 视为只读）
+CTL_READ_SUBCMDS = {
+    "timedatectl": ("status", "list-timezones", "list-clocks", "show"),
+    "localectl": ("status", "list-locales", "list-keymaps", "list-x11-keymap"),
+    "hostnamectl": ("status",),
+}
+# A2 缺陷（1122）：裸调用必然 usage 报错/无信息量的命令——S2 补参失败则拦截执行
+REQUIRES_ARGS_BINS = frozenset({
+    "ip", "ethtool", "sysctl", "equery", "getent", "findmnt", "smartctl",
+    "eselect", "qfile", "udevadm", "sshd",
+})
 SUBCMD_READONLY = {
     "passwd": ("-S", "--status"),
     "chage": ("-l", "--list"),

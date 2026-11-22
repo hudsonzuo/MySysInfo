@@ -38,14 +38,27 @@
 | 外部看开了什么 | `nmap` | -sT 全连 / -sS 半开 / -sU UDP / -sV 探版本；从**网关侧**扫本机才真（预期全闭） |  
 | 流量统计 | `nstat` / `ip -s link` | 计数器走势=数据面证据 |  
   
-## TCP 状态诊断（通用知识）  
-  
+## TCP 状态诊断（通用知识）
+
 | 状态大量出现 | 含义 | 处置 |  
 |---|---|---|  
 | TIME-WAIT | 主动关闭方正常等待（60s） | 短连接风暴的特征；量大才调优 |  
 | **CLOSE-WAIT 堆积** | **对端已关、本端应用不 close()** | 应用 bug，查持有着进程 |  
 | SYN-RECV 泛滥 | 半连接洪水（SYN flood） | 防火墙限速（→ 网络安全/） |  
-  
+
+### 连接计数与 conntrack（2026-11-22 实测）
+
+- 连接总数/TIME_WAIT 计数：`ss -s`（汇总行含 estab/closed/timewait 计数）；逐条口径 `ss -t state timewait`、`ss -tun state established`
+- conntrack 表：`cat /proc/sys/net/netfilter/nf_conntrack_count` → **123**；`cat /proc/sys/net/netfilter/nf_conntrack_max` → **262144**（用量率 <0.1%）
+- 注意：sysctl 的 net.netfilter 点键形式在本机报"没有那个文件"，**须用 /proc 文件路径口径**（如上两条 cat）
+
+```
+ss -s
+ss -t state timewait
+cat /proc/sys/net/netfilter/nf_conntrack_count
+cat /proc/sys/net/netfilter/nf_conntrack_max
+```
+
 ## 排错场景  
   
 1. **"服务外面连不上"**：ss 看绑定地址（127.0.0.1 陷阱 #1）→ nftables 入站规则（→ 网络安全/）→ 网关侧 nmap 复核  

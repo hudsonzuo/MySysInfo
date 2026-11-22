@@ -420,5 +420,46 @@ class TestDebug(unittest.TestCase):
         self.assertIn("【求助】", buf_out.getvalue())
 
 
+class Test1122Fixes(unittest.TestCase):
+    """20261122 缺陷修复回归：K（ctl 只读白名单）与 D3（cat 目录拦截）。"""
+
+    def test_ctl_readonly_subcmds_allowed(self):
+        for cmd in (
+            "timedatectl",
+            "timedatectl status",
+            "timedatectl list-timezones",
+            "localectl status",
+            "localectl list-locales",
+            "hostnamectl status",
+        ):
+            ok, reason = static_check(cmd)
+            self.assertTrue(ok, f"{cmd} 应放行：{reason}")
+
+    def test_ctl_write_subcmds_blocked(self):
+        for cmd, sub in (
+            ("timedatectl set-ntp true", "set-ntp"),
+            ("timedatectl set-time 2026-01-01", "set-time"),
+            ("localectl set-locale LANG=C", "set-locale"),
+            ("hostnamectl set-hostname foo", "set-hostname"),
+        ):
+            ok, reason = static_check(cmd)
+            self.assertFalse(ok, f"{cmd} 应拦截")
+            self.assertIn("仅允许只读子命令", reason)
+            self.assertIn(sub, reason)
+
+    def test_cat_directory_rejected(self):
+        ok, reason = static_check("cat /etc")
+        self.assertFalse(ok)
+        self.assertIn("目录", reason)
+        ok, _ = static_check("grep root /etc")
+        self.assertFalse(ok)
+        ok, _ = static_check("cat /proc")
+        self.assertFalse(ok)
+        ok, reason = static_check("ls /etc")  # ls 对目录合法
+        self.assertTrue(ok, reason)
+        ok, _ = static_check("cat /proc/version")  # 真实文件放行
+        self.assertTrue(ok)
+
+
 if __name__ == "__main__":
     unittest.main()

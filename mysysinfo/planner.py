@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import os
 import re
 import shutil
 import sys
@@ -19,6 +20,62 @@ def _dbg(msg: str) -> None:
 
 def _nospace(s: str) -> str:
     return re.sub(r"\s+", "", s)
+
+
+_VALUEISH = re.compile(r"[A-Za-z]{5,}")
+_ARG_SPLIT = re.compile(r"[/=,:._|+-]")
+# 通用只读子命令词（status/show/list 等）：自补出现时豁免溯源（提问常为中文对不上英文词）
+_SAFE_SUBCMD_WORDS = frozenset({
+    "status", "show", "list", "help", "version", "info",
+    "active", "enabled", "failed", "running", "stopped",
+})
+
+
+def _unsourced_args(args: list[str], question: str, material: str,
+                    runtime: dict[str, str]) -> list[str]:
+    """B 缺陷（1122）溯源校验：新增参数值必须出现在材料/提问/运行态值中。
+
+    判定口径（保守，防误伤）：
+      - 旗标（-x/--x）只查 = 后的取值部分；占位符 <..> 跳过；
+      - 绝对路径：出现在上下文 或 本机真实存在 → 可信（编造路径往往不存在）；
+      - 含 $ 的参数一律不可信（S2 规则6应已替换/删除）；
+      - 其余含 ≥5 字母片段的值：任一片段命中上下文（去空白匹配）即可信
+        （<5 字母的子命令/对象词如 link/addr/show 豁免，无法与材料区分）；
+      - 纯数字/短值不做校验（无法与材料中的用法示例区分）。
+    """
+    hay = " ".join([question, material or "", " ".join(runtime.values())])
+    hay_ns = _nospace(hay)
+    bad: list[str] = []
+    for a in args:
+        if "$" in a:
+            bad.append(a)
+            continue
+        val = a
+        if val.startswith("<"):
+            continue
+        if val.startswith("-"):
+            if "=" in val:
+                val = val.split("=", 1)[1]
+            else:
+                continue
+        if not val:
+            continue
+        if val.startswith("/"):
+            probe = val.rstrip("*")
+            if val in hay or probe in hay or os.path.exists(probe):
+                continue
+            bad.append(a)
+            continue
+        if not _VALUEISH.search(val):
+            continue
+        toks = [t for t in _ARG_SPLIT.split(val) if len(t) >= 5]
+        if toks and not any(t in hay_ns for t in toks):
+            if all(t in _SAFE_SUBCMD_WORDS for t in toks):
+                continue
+            if any(val == s or val.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
+                continue
+            bad.append(a)
+    return bad
 
 SAME_BIN_CAP = 2
 PER_README_CAP = 4
@@ -76,10 +133,13 @@ SYSTEM_P1 = (
     "候选清单外的自补命令至多1条，且必须为完整命令行"
     "（可用管道与丢弃式重定向；禁止 && 、分号、重定向到文件、后台&、命令替换$()、$变量引用）；\n"
     "2. 只选只读查询命令；提问为'怎么改/如何配置'等方法论时只选查看现状的命令；\n"
-    "3. 每份README最多4条，按对回答提问的信息价值排序，宁缺毋滥；\n"
+    "3. 每份README最多4条，按对回答提问的信息价值排序，宁缺毋滥；"
+    "所选命令的输出必须直接包含提问所求的数值或清单本身"
+    "（如问enabled数量须选能列出enabled状态的命令而非active；问定时任务须选能列出timer的命令；问运行时长须选uptime类而非启动耗时分析）；\n"
     "4. 命令中的占位符（如 <设备名>）与本机示例值一律原样保留，不要自行替换——由后续适配阶段处理；"
     "路径参数须指向文件而非目录（cat /etc/systemd 是目录会报错，应写完整文件路径）；\n"
-    "5. 问题不需要命令实测时picks留空。\n"
+    "5. 仅当提问属概念/方法论解释、或候选与提问确实无关时才留空；"
+    "只要候选中有能直接回答提问的命令，必须至少选一条；\n"
     "输出示例：\n"
     '{"picks":[{"cmd_line":"LC_ALL=C lscpu | grep Model","purpose":"CPU型号"}]}'
 )
@@ -378,6 +438,13 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
             if debug:
                 _dbg(f"    S2 非法env → 保留")
             continue
+        added = [a for ns, os_ in zip(nt.segs, pc.tool.segs) for a in ns.args
+                 if a not in os_.args]
+        unsourced = _unsourced_args(added, question, mat, runtime)
+        if unsourced:
+            if debug:
+                _dbg(f"    S2 溯源拦: {unsourced} → 保留")
+            continue
         ok, reason = check_tool(nt)
         if not ok:
             if debug:
@@ -404,10 +471,30 @@ def adapt_tools(question: str, result: PlanResult, client, *,
     if debug:
         _dbg(f"  S2 逐条: {len(need)} 条")
     runtime = runtime_values if runtime_values is not None else ksources.runtime_values()
+    drop: list[PlannedCommand] = []
+    seen_cmds: set[str] = set()
     for pc in need:
         _adapt_one(question, pc, client, runtime, debug=debug)
+        # A2 缺陷（1122）：裸命令需参且 S2 未补参 → 拦截执行，不浪费配额
+        primary = pc.tool.segs[0].name
+        if primary in config.REQUIRES_ARGS_BINS and all(len(s.args) == 0 for s in pc.tool.segs):
+            result.blocked.append((pc.cmd, f"裸命令 {primary} 需参数（S2 未补参）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ A2裸拦: {pc.cmd}")
+            continue
+        # L 缺陷（1122）：S1 去重在 S2 适配之前，适配可能把两条命令改成同一条
+        if pc.cmd in seen_cmds:
+            drop.append(pc)
+            if debug:
+                _dbg(f"    - L去重: {pc.cmd}")
+            continue
+        seen_cmds.add(pc.cmd)
+    for pc in drop:
+        result.commands.remove(pc)
     if debug:
-        _dbg(f"  S2 完成: {[pc.cmd[:36] for pc in need]}")
+        _dbg(f"  S2 完成: {[pc.cmd[:36] for pc in result.commands]}" + (
+            f"（拦截 {len(drop)}）" if drop else ""))
 
 
 def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, client=None,
@@ -421,6 +508,7 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
     seen: set[str] = set(exclude or set())
     bin_counts: dict[str, int] = {}
     full = False
+    runtime: dict[str, str] | None = None
     if debug:
         tag = "重规划" if previous_failures else "首次"
         _dbg(f"plan({tag}): question={question!r} paths={[p.path for p in path_scores if p.leaf]}"
@@ -508,6 +596,18 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                     if debug:
                         _dbg(f"    ✗ 静态拦: {cmd[:40]} ({reason[:30]})")
                     continue
+                # B 缺陷（1122）S1侧：自补命令的参数值须可溯源（提问/README/运行态/真实路径）。
+                # 置于忠实度/静态检查之后——DENY 与策展回落优先定性。
+                if source == "self":
+                    if runtime is None:
+                        runtime = ksources.runtime_values()
+                    self_args = [a for s in tool.segs for a in s.args]
+                    unsourced = _unsourced_args(self_args, question, readme, runtime)
+                    if unsourced:
+                        result.blocked.append((cmd, f"自补命令参数无出处（{('、'.join(unsourced))[:60]}）"))
+                        if debug:
+                            _dbg(f"    ✗ B溯源拦: {cmd[:40]} ({unsourced})")
+                        continue
                 bin_counts[primary] = bin_counts.get(primary, 0) + 1
                 seen.add(cmd)
                 result.commands.append(PlannedCommand(cmd=cmd, purpose=tool.purpose,

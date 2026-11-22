@@ -49,7 +49,7 @@ class TestAgent(unittest.TestCase):
         c = FakeClient([
             ujson(paths=[("net-网络/通达检查", 90, True)]),
             rjson(paths=[("net-网络/通达检查", 90, True)]),
-            pjson([("echo hello", "探测")]),
+            pjson([("echo hi", "探测")]),
             '{"picks":[]}', cjson(tool=90, self_s=85),
         ])
         ag = Agent(index=self.idx, client=c)
@@ -71,7 +71,7 @@ class TestAgent(unittest.TestCase):
             rjson(paths=[("net-网络/通达检查", 90, True)]),
             pjson([("definitely_missing_xyz_x9 -l", "查")]),
             '{"picks":[]}',
-            pjson([("echo replan-ok", "替代")]),
+            pjson([("echo ok2", "替代")]),
             '{"picks":[]}',
             cjson(),
         ])
@@ -79,7 +79,7 @@ class TestAgent(unittest.TestCase):
         self._chat_quiet(ag, "网络通不通")
         self.assertEqual(c.calls, 7)
         self.assertEqual([r.status for r in ag.last.exec], ["missing", "ok"])
-        self.assertEqual(ag.last.exec[1].output.strip(), "replan-ok")
+        self.assertEqual(ag.last.exec[1].output.strip(), "ok2")
         self.assertEqual(len(ag.last.plan.commands), 2)
 
     def test_loop_stops_on_same_missing_bin(self):

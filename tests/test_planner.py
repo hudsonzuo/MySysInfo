@@ -99,9 +99,9 @@ class TestPlan(unittest.TestCase):
         f.write_text(text, encoding="utf-8")
         return TreeIndex(self.root)
 
-    def _plan_one(self, idx, line):
+    def _plan_one(self, idx, line, question="测试"):
         c = FakeClient([pjson([(line, "测试")]), '{"picks":[]}'])
-        return plan("测试", idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        return plan(question, idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
 
     def test_fidelity_iw_incident_falls_back_to_curated(self):
         idx = self._write_readme("# t\n用法：`iw dev wlo1 link`\n")
@@ -131,7 +131,7 @@ class TestPlan(unittest.TestCase):
     def test_fidelity_bare_candidate_keeps_s1_args(self):
         # P0：候选是裸命令（sysctl）→ S1 加参数是填空 → 保留 S1
         idx = self._write_readme("# t\n用法：`sysctl`\n")
-        res = self._plan_one(idx, "sysctl vm.swappiness")
+        res = self._plan_one(idx, "sysctl vm.swappiness", question="vm.swappiness 的当前值")
         self.assertEqual([x.cmd for x in res.commands], ["sysctl vm.swappiness"])
 
     def test_fidelity_complete_candidate_falls_back(self):
@@ -235,6 +235,64 @@ class TestPlan(unittest.TestCase):
         c = FakeClient([pjson([("uname -r", "a"), ("uname -a", "b"), ("uname -m", "c"), ("free -h", "d")])])
         res = plan("系统信息", self.idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
         self.assertEqual([x.cmd for x in res.commands], ["uname -r", "uname -a", "free -h"])
+
+    # ── 20261122 缺陷修复回归 ──
+
+    def test_a2_bare_requires_args_blocked(self):
+        # A2：裸 ip 且候选无带参版、S2 未补参 → 拦截执行
+        idx = self._write_readme("# t\n用法：`ip`\n")
+        res = self._plan_one(idx, "ip", question="默认网关")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_a2_bare_free_kept(self):
+        # A2 反例：free 等裸命令可用 → 不拦
+        idx = self._write_readme("# t\n用法：`free`\n")
+        res = self._plan_one(idx, "free", question="内存")
+        self.assertEqual([x.cmd for x in res.commands], ["free"])
+
+    def test_l_s2_adapt_dedup(self):
+        # L：S2 把两条不同命令适配成同一条 → 去重
+        idx = self._write_readme("# t\n用法：`cat /proc/version`\n")
+        c = FakeClient([
+            pjson([("cat /proc/version", "内核"), ("cat /proc/cmdline", "启动参数")]),
+            '{"picks":[{"idx":1,"cmd_line":"cat /proc/cmdline"}]}',
+            '{"picks":[]}',
+        ])
+        res = plan("内核启动参数", idx,
+                   [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        self.assertEqual([x.cmd for x in res.commands], ["cat /proc/cmdline"])
+
+    def test_b_self_unsourced_arg_blocked(self):
+        # B(S1侧)：自补参数值无出处 → 拦截
+        idx = self._write_readme("# t\n用法：`equery list`\n")
+        res = self._plan_one(idx, "equery patchlevel", question="测试")
+        self.assertEqual(res.commands, [])
+        self.assertIn("无出处", res.blocked[0][1])
+
+    def test_b_self_real_path_passes(self):
+        # B(S1侧) 反例：真实存在的路径 → 放行
+        idx = self._write_readme("# t\n用法：`cat /proc/version`\n")
+        res = self._plan_one(idx, "cat /proc/cpuinfo", question="测试")
+        self.assertEqual([x.cmd for x in res.commands], ["cat /proc/cpuinfo"])
+
+    def test_b_s2_unsourced_addition_rejected(self):
+        # B(S2侧)：S2 新增取值无出处 → 保留原命令
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        c = FakeClient([
+            pjson([("uptime", "运行时长")]),
+            '{"picks":[{"idx":1,"cmd_line":"uptime --until nonsense"}]}',
+        ])
+        res = plan("运行多久了", idx,
+                   [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        self.assertEqual([x.cmd for x in res.commands], ["uptime"])
+
+    def test_b_self_dollar_arg_blocked(self):
+        # B(v3-B7)：$ 变量残留 → 拦截
+        idx = self._write_readme("# t\n用法：`du -sh /var/log`\n")
+        res = self._plan_one(idx, "du -sh '$HOME/.cache'", question="缓存占用")
+        self.assertEqual(res.commands, [])
+        self.assertIn("无出处", res.blocked[0][1])
 
 
 if __name__ == "__main__":

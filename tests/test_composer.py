@@ -167,6 +167,30 @@ class TestCompose(unittest.TestCase):
         self.assertEqual(notes, [])
 
 
+    def test_unsourced_number_flagged(self):
+        # I（1122）：回答含工具输出未出现的显著数值 → 注记 + 自评压分
+        c = FakeClient([cjson(analysis="df 已获取占用，正在归纳根分区使用情况与上限数值",
+                              answer="经实测，当前系统的文件描述符上限（fs.file-max）为 1046508，处于正常范围。",
+                              tool=80, self_s=95)])
+        u = uout([("health-系统健康/磁盘空间", 88, True)])
+        cr = compose("文件描述符上限", u, None,
+                     [ok_result("df", "文件系统 已用 73%")], index=self.idx, client=c)
+        self.assertTrue(any("疑似幻觉" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 60)
+
+    def test_sourced_number_not_flagged(self):
+        # I 反例：数值见于输出 → 不注记不自降
+        c = FakeClient([cjson(analysis="df 已获取占用，正在归纳根分区使用情况",
+                              answer="根分区总容量 211G，当前已用 145G，使用率 73%，剩余 55G。",
+                              tool=80, self_s=95)])
+        u = uout([("health-系统健康/磁盘空间", 88, True)])
+        cr = compose("磁盘占用", u, None,
+                     [ok_result("df -h", "/dev/sda3 211G 145G 55G 73% /")],
+                     index=self.idx, client=c)
+        self.assertFalse(any("疑似幻觉" in n for n in cr.capability_notes))
+        self.assertEqual(cr.self_score, 95)
+
+
 class TestOutOfDomain(unittest.TestCase):
     def test_fixed_reply(self):
         cr = compose_out_of_domain("今天天气", restated="询问天气")

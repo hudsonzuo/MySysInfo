@@ -460,6 +460,22 @@ class Test1122Fixes(unittest.TestCase):
         ok, _ = static_check("cat /proc/version")  # 真实文件放行
         self.assertTrue(ok)
 
+    def test_ping_requires_count_or_deadline(self):
+        # O5（1122 第二轮）：ping 有目标但无 -c/-w → 静态拦（防无限跑）
+        ok, reason = static_check("ping 192.168.1.1")
+        self.assertFalse(ok)
+        self.assertIn("-c", reason)
+        ok, _ = static_check("ping -c 4 8.8.8.8")
+        self.assertTrue(ok)
+        ok, _ = static_check("ping -w 3 192.168.1.1")
+        self.assertTrue(ok)
+
+    def test_control_char_args_rejected(self):
+        # O6（1122 第二轮）：LLM 夹带控制字符（如 \x08）→ 契约拒
+        self.assertEqual(import_tools("grep -q 'a\x08b' /etc/hosts"), [])
+        ok, _ = import_tools("grep -q ab /etc/hosts")[0], None
+        self.assertTrue(ok)
+
 
 if __name__ == "__main__":
     unittest.main()

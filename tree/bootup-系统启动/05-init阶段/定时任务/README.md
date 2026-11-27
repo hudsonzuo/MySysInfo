@@ -32,7 +32,7 @@ systemctl list-timers --all
 
 ## 判定示例
 
-- "有哪些定时任务会自动执行" → cron 三件套（crontab/cron.d/crontab -l）+ list-timers 两族对账，缺一路即注明该面未获取
+- "有哪些定时任务会自动执行" → **三路并查**：`cat /etc/crontab` + `ls /etc/cron.d` + `systemctl list-timers --all`（缺一即注明该面未查）；**勿用 `--type=cron`（cron 非 systemd unit 类型必报错）**；crontab -l 权限受限时如实说明
 - "cron 在跑吗" → `systemctl is-active cron` / `ps -eo comm | grep cron`（本机 cron 服务名以实测为准）
 
 ## 交叉

@@ -28,7 +28,10 @@ LLM_NUM_CTX = 8192
 
 CMD_TIMEOUT_S = 10
 CMD_OUTPUT_CAP = 8192
+# v2.4（详设 §5.5，2026-11-23）：双层预算——执行总帽按有效执行记账（missing 不计，跨轮累计）
 MAX_COMMANDS_PER_TURN = 5
+PLAN_CAP = 3                # S1 首轮规划上限（压陪跑噪声与 S2 调用次数；实测截前3命中损失仅1~2/90）
+MAX_ATTEMPTS_PER_TURN = 6   # 尝试帽（含 missing；当前单轮 D8 下防御性，D8 循环化前置条件）
 COMPOSER_CMD_OUT_CAP = 2048
 REF_README_CAP = 3072
 S2_MAT_TOK = 1500
@@ -51,10 +54,17 @@ CTL_READ_SUBCMDS = {
     "localectl": ("status", "list-locales", "list-keymaps", "list-x11-keymap"),
     "hostnamectl": ("status",),
 }
-# A2 缺陷（1122）：裸调用必然 usage 报错/无信息量的命令——S2 补参失败则拦截执行
+# A2/O1 缺陷（1122）：裸调用必然 usage 报错/读 stdin 挂起/无信息量的命令——S2 补参失败则拦截执行
 REQUIRES_ARGS_BINS = frozenset({
     "ip", "ethtool", "sysctl", "equery", "getent", "findmnt", "smartctl",
     "eselect", "qfile", "udevadm", "sshd",
+    # O1（1122 第二轮）：stdin 阻塞族——裸 grep exit=2、裸 tail/head 读 stdin 超时
+    "grep", "egrep", "fgrep", "tail", "head", "sed", "awk", "wc", "cut", "sort", "tr",
+})
+# O3（1122 第二轮）：路径参数溯源检查只对"读文件内容族"生效；ls/stat/du 等探测型放行
+READFILE_ARG_BINS = frozenset({
+    "cat", "head", "tail", "zcat", "grep", "egrep", "fgrep", "file", "wc",
+    "less", "more", "md5sum",
 })
 SUBCMD_READONLY = {
     "passwd": ("-S", "--status"),

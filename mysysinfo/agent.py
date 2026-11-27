@@ -72,6 +72,11 @@ class Agent:
             _dbg(f"leaf 路径 {[p.path for p in u_out.paths if p.leaf]} → plan()")
         plan_res = plan(question, self.index, u_out.paths, client=self.client,
                         debug=cascade)
+        if plan_res is not None:
+            # v2.4（§5.5）：不变量显式暴露——plan() 截断失效时炸出而非静默吞掉
+            assert len(plan_res.commands) <= config.MAX_COMMANDS_PER_TURN, (
+                f"plan() 截断失效：命令数 {len(plan_res.commands)} 超过执行总帽 "
+                f"{config.MAX_COMMANDS_PER_TURN}")
         if debug:
             _dbg(f"S1 结果: {len(plan_res.commands)} 条命令, {len(plan_res.blocked)} 被拦"
                  f"  耗时={time.monotonic() - t0:.1f}s")
@@ -80,14 +85,22 @@ class Agent:
             if debug:
                 for r in exec_results:
                     _dbg(f"  exec [{r.status}] exit={r.exit_code} {r.cmd[:60]}")
-        budget_left = config.MAX_COMMANDS_PER_TURN - len(plan_res.commands)
+        # v2.4（§5.5）：有效执行记账——missing 未执行（零耗时/不进上下文），不占预算
+        executed = sum(1 for r in exec_results if r.status != "missing")
+        budget_left = config.MAX_COMMANDS_PER_TURN - executed
         trigger, failures, exclude, missing_bins = _loop_decision(plan_res, exec_results)
         if debug:
             _dbg(f"D8 回路判定: trigger={trigger} budget_left={budget_left} "
+                 f"(执行 {executed}/{len(plan_res.commands)} 计划) "
                  f"failures={len(failures)} missing_bins={missing_bins or '无'}")
         if not (trigger and budget_left > 0):
             if debug:
                 _dbg(f"总耗时={time.monotonic() - t0:.1f}s")
+            return plan_res, exec_results
+        # v2.4（§5.5）：尝试帽（含 missing 的计划数）——D8 循环化前置条件，单轮下防御性
+        if len(plan_res.commands) >= config.MAX_ATTEMPTS_PER_TURN:
+            if debug:
+                _dbg(f"尝试帽 {config.MAX_ATTEMPTS_PER_TURN} 已满，停止重规划")
             return plan_res, exec_results
         if debug:
             _dbg(f"→ 重规划（排除 {len(exclude)} 条已试命令, "

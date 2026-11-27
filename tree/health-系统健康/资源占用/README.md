@@ -10,9 +10,16 @@
 | 维度 | 工具 |  
 |---|---|  
 | 进程 | `ps aux --sort=-%cpu` / `--sort=-%mem`；pidstat |  
+| 进程总数 | `ps -e --no-headers | wc -l`（-e=全系统进程，裸 ps 只见本终端） |  
 | CPU/IO/负载 | iostat、pidstat、`uptime`（load average） |  
 | 内存 | `free -h`、vmstat |  
 | 网络 | ss / netstat（端口视角 → net-网络/端口与负载） |  
+
+```
+ps -e --no-headers | wc -l
+ps aux --sort=-%cpu | head -n 5
+uptime
+```
   
 ## 当前环境实测（2026-10-25 采样）  
   

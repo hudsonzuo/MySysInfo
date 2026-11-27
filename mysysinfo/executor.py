@@ -172,6 +172,10 @@ def _check_argv(bin_name: str, args: list[str]) -> tuple[bool, str]:
         for a in args:
             if a.startswith("/") and os.path.isdir(a):
                 return False, f"路径 {a} 是目录（应为具体文件）"
+    # O5 缺陷（1122 第二轮）：ping 有目标但无 -c/-w → 无限跑必超时
+    if bin_name == "ping" and args and not any(
+            a.startswith(("-c", "-w", "-W", "--count")) for a in args):
+        return False, "ping 须带 -c 或 -w 限定次数/时限（防无限跑）"
     return True, ""
 
 

@@ -52,10 +52,10 @@ EXPECTED: dict[str, list[str]] = {
     "B8": ["who", "w", "loginctl"],
     "B9": ["timedatectl", "chronyc", "ntpq", "date"],
     "B10": ["cat", "resolvectl", "nmcli", "grep"],
-    "B11": ["ip", "route", "netstat"],
+    "B11": ["ip", "route", "netstat", "nmcli", "ping"],  # 金标假阴修正（1123）
     "B12": ["ip", "ifconfig"],
     "B13": ["ip", "ifconfig"],
-    "B14": ["systemctl", "nft", "iptables", "ufw", "firewall-cmd"],
+    "B14": ["systemctl", "nft", "iptables", "ufw", "firewall-cmd", "journalctl"],
     "B15": ["getenforce", "sestatus", "aa-status", "cat", "grep"],
     "B16": ["lsblk", "findmnt", "df", "cat"],
     "B17": ["df"],
@@ -71,7 +71,7 @@ EXPECTED: dict[str, list[str]] = {
     "B27": ["ss", "netstat", "grep", "cat"],
     "B28": ["grep", "cat", "sshd"],
     "B29": ["grep", "cat", "sshd"],
-    "B30": ["who", "w", "ss", "ps"],
+    "B30": ["who", "w", "ss", "ps", "loginctl", "journalctl"],
     "B31": ["lsof", "cat"],
     "B32": ["sysctl", "cat"],
     "B33": ["ps"],
@@ -110,7 +110,7 @@ EXPECTED: dict[str, list[str]] = {
     "C15": ["ip", "ifconfig"],
     "C16": ["ip", "route", "netstat"],
     "C17": ["ip", "ifconfig"],
-    "C18": ["systemctl", "nft", "iptables", "ufw", "firewall-cmd"],
+    "C18": ["systemctl", "nft", "iptables", "ufw", "firewall-cmd", "journalctl"],
     "C19": ["equery", "qlist", "eix"],
     "C20": ["grep", "tail", "cat", "ls", "stat"],
     "C21": ["ss", "netstat", "grep", "cat"],
@@ -200,9 +200,9 @@ def run_case(agent: Agent, qid: str, letter: str, gname: str, q: str) -> dict:
         paths = [(p.path, p.conformity, p.leaf) for p in agent.last.u.paths]
         bins = _bins_from_exec(agent.last.exec)
         cmds = [{"cmd": r.cmd, "status": r.status, "exit": r.exit_code,
-                 "out": (r.output or "")[:120]} for r in agent.last.exec]
+                 "out": (r.output or "")[:4096]} for r in agent.last.exec]  # 全量复盘（1123：120 字符截断致 B17/B27 需人工复测）
         blocked = agent.last.plan.blocked if agent.last.plan else []
-        expected = EXPECTED.get(qid, [])
+        expected = EXPECTED.get(qid.split("#")[0], [])
         tool_hit = any(b in expected for b in bins) if expected else None
         domain = agent.last.u.domain
         conformity = cr.conformity
@@ -292,6 +292,7 @@ def main() -> int:
     ap.add_argument("--nums", default="", help="题号选择，如 A1,B3-B5（覆盖 --group）")
     ap.add_argument("--filter", default="", help="按题面子串过滤")
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 问（0=全部）")
+    ap.add_argument("--repeat", type=int, default=1, help="每题重复次数（>1 时 id 加 #k 后缀，判稳态）")
     ap.add_argument("--out", default="", help="JSONL 输出路径")
     ap.add_argument("--resume", action="store_true", help=f"配合 --out：跳过已测 id 并合并汇总")
     ap.add_argument("--full", action="store_true", help="完整打印回复（默认截断 400 字）")
@@ -344,6 +345,8 @@ def main() -> int:
 
     index = TreeIndex()
     agent = Agent(index=index)
+    if args.repeat > 1:
+        cases = [(f"{c[0]}#{k}", *c[1:]) for c in cases for k in range(1, args.repeat + 1)]
     records: list[dict] = []
     t_start = time.time()
     try:

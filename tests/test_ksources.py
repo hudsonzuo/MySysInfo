@@ -29,18 +29,21 @@ class TestAdaptTools(unittest.TestCase):
         self.assertEqual(res.commands[0].cmd, "iw dev wlo1 link")
 
     def test_llm_failure_keeps_default(self):
+        # O2（1122 第二轮）：S2 失败且占位符残留 → 不再放行执行，改标 blocked
         pc = make_pc("iw dev <接口> link", "链路")
         res = PlanResult(commands=[pc])
         c = FakeClient([RuntimeError("x")])
         adapt_tools("无线链路", res, c, runtime_values={})
-        self.assertEqual(res.commands[0].cmd, "iw dev <接口> link")
+        self.assertEqual(res.commands, [])
+        self.assertIn("占位符未替换", res.blocked[0][1])
 
     def test_unauthorized_replacement_rejected(self):
         pc = make_pc("iw dev <接口> link", "链路")
         res = PlanResult(commands=[pc])
         c = FakeClient([s2json([(1, "nmap -sT localhost")])])
         adapt_tools("无线链路", res, c, runtime_values={})
-        self.assertEqual(res.commands[0].cmd, "iw dev <接口> link")
+        self.assertEqual(res.commands, [])
+        self.assertIn("占位符未替换", res.blocked[0][1])
 
     def test_missing_tool_replacement_allowed(self):
         pc = make_pc("definitely_missing_xyz_x9 -l", "查询")
@@ -54,7 +57,9 @@ class TestAdaptTools(unittest.TestCase):
         res = PlanResult(commands=[pc])
         c = FakeClient([s2json([(1, "LANG=xx iw dev wlo1 link")])])
         adapt_tools("无线链路", res, c, runtime_values={"网络接口名": "wlo1"})
-        self.assertEqual(res.commands[0].cmd, "iw dev <接口> link")
+        # 非法 env 被拒 → 占位符残留 → O2 拦截（原为保留）
+        self.assertEqual(res.commands, [])
+        self.assertTrue(any("占位符" in r for _, r in res.blocked))
 
     def test_batch_cap_and_no_adapt_skip(self):
         pcs = [make_pc("free -h"), make_pc("uname -r")]

@@ -195,19 +195,20 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(cmds, ["free -h", "df -h"])
 
     def test_cap_at_max(self):
+        # v2.4：S1 首轮规划上限 PLAN_CAP=3（原 MAX=5 时的 4/5 预期同步下调）
         many = [
             ("free -h", "p1"), ("df -h /", "p2"), ("uname -r", "p3"), ("uptime", "p4"),
             ("whoami", "p5"), ("date", "p6"), ("id", "p7"),
         ]
         c = FakeClient([pjson(many)])
         res = plan("系统信息", self.idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
-        self.assertEqual(len(res.commands), 4)
+        self.assertEqual(len(res.commands), 3)
 
         paths = [PathScore(path="net-网络/通达检查", conformity=90, leaf=True),
                  PathScore(path="OS-基础信息", conformity=80, leaf=True)]
         c2 = FakeClient([pjson(many[:4]), pjson(many[4:])])
         res2 = plan("系统信息", self.idx, paths, client=c2)
-        self.assertEqual(len(res2.commands), 5)
+        self.assertEqual(len(res2.commands), 3)
 
     def test_llm_error_skips_path(self):
         c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x")])
@@ -293,6 +294,74 @@ class TestPlan(unittest.TestCase):
         res = self._plan_one(idx, "du -sh '$HOME/.cache'", question="缓存占用")
         self.assertEqual(res.commands, [])
         self.assertIn("无出处", res.blocked[0][1])
+
+    # ── 20261122 第三轮修复回归（O1/O2/O3） ──
+
+    def test_o1_stdin_bare_blocked(self):
+        # O1：裸 tail 读 stdin 挂起 → S2 未补参则拦截
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "tail", question="日志尾部")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_o1_bare_grep_blocked(self):
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "grep", question="过滤")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_o2_bare_interactive_blocked(self):
+        # O2：裸 top（交互）未加批量参数 → 拦截
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "top", question="负载")
+        self.assertEqual(res.commands, [])
+        self.assertIn("批量参数", res.blocked[0][1])
+
+    def test_o3_grep_pattern_and_awk_body_exempt(self):
+        # O3①：grep PATTERN 与 awk 程序体不做取值溯源（B8/B34 误拦案例）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        for line in ("who | awk '{print $1}'",
+                     "grep '^model name' /proc/cpuinfo | head -n 1",
+                     "cat /proc/cpuinfo | grep processor | wc -l"):
+            res = self._plan_one(idx, line, question="CPU 型号与登录用户")
+            self.assertEqual([x.cmd for x in res.commands], [line], line)
+
+    def test_o3_probe_path_ls_ok_cat_blocked(self):
+        # O3②：ls 探测不存在路径放行；cat 编造路径仍拦（B15/B39 分界）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "ls /sys/fs/selinux", question="SELinux 状态")
+        self.assertEqual([x.cmd for x in res.commands], ["ls /sys/fs/selinux"])
+        res2 = self._plan_one(idx, "cat /sys/class/net/fake/tx_queue_limit",
+                              question="队列上限")
+        self.assertEqual(res2.commands, [])
+        self.assertIn("无出处", res2.blocked[0][1])
+
+    def test_o3_safe_words_cover_systemd_vocab(self):
+        # O3③：loginctl list-users 等白名单词不再误拦（C5 案例）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "loginctl list-users", question="登录用户")
+        self.assertEqual([x.cmd for x in res.commands], ["loginctl list-users"])
+
+    def test_o7_pam_config_lines_not_candidates(self):
+        # O7（第三轮回归）：PAM 栈配置行不得被候选化
+        readme = (
+            "# system-auth\n\n```\n"
+            "auth required pam_faillock.so preauth\n"
+            "account required pam_unix.so\n"
+            "session required pam_limits.so\n"
+            "grep -c root /etc/passwd\n"
+            "```\n"
+        )
+        cands = {c for c, _ in readme_command_lines(readme)}
+        self.assertEqual(cands, {"grep -c root /etc/passwd"})
+
+    def test_p5_pam_arg_words_not_candidates(self):
+        # P5（第四轮）：PAM 模块参数词（nullok 等）单独成行也不得被候选化（B34 案例）
+        readme = "# system-auth\n\n用法：`uptime`\n```\nnullok\nuse_authtok\n```\n"
+        cands = {c for c, _ in readme_command_lines(readme)}
+        self.assertNotIn("nullok", cands)
+        self.assertNotIn("use_authtok", cands)
+        self.assertIn("uptime", cands)
 
 
 if __name__ == "__main__":

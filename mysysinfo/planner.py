@@ -7,7 +7,7 @@ import sys
 from pydantic import BaseModel
 
 from . import config, ksources
-from .contract import Tool, import_tools
+from .contract import INTERACTIVE_BINS, Tool, import_tools
 from .executor import check_tool
 from .llm import LLMError, chat_structured, make_client
 from .treeindex import TreeIndex
@@ -28,25 +28,37 @@ _ARG_SPLIT = re.compile(r"[/=,:._|+-]")
 _SAFE_SUBCMD_WORDS = frozenset({
     "status", "show", "list", "help", "version", "info",
     "active", "enabled", "failed", "running", "stopped",
+    "users", "timers", "sessions", "sockets",
 })
+# O3①（1122 第二轮）：文本处理命令的"程序体"参数不是取值，不做溯源
+_PAT_BINS = frozenset({"grep", "egrep", "fgrep"})  # 首个非选项参数 = PATTERN
+_PROG_HINT = re.compile(r"[{]|^s/.*/.*/|^y//")     # awk 程序体 / sed 替换式
 
 
-def _unsourced_args(args: list[str], question: str, material: str,
+def _unsourced_args(bin_name: str, check_args: list[str], seg_args: list[str],
+                    question: str, material: str,
                     runtime: dict[str, str]) -> list[str]:
     """B 缺陷（1122）溯源校验：新增参数值必须出现在材料/提问/运行态值中。
 
     判定口径（保守，防误伤）：
-      - 旗标（-x/--x）只查 = 后的取值部分；占位符 <..> 跳过；
-      - 绝对路径：出现在上下文 或 本机真实存在 → 可信（编造路径往往不存在）；
-      - 含 $ 的参数一律不可信（S2 规则6应已替换/删除）；
+      - grep 族首个非选项参数（PATTERN）与 awk/sed 程序体豁免（O3①：文本模式非取值）；
+      - 旗标（-x/--x）只查 = 后的取值部分；占位符 <..> 跳过（由 O2 拦截负责）；
+      - 绝对路径：仅对读文件内容族（config.READFILE_ARG_BINS）溯源——出现在上下文
+        或本机真实存在即可信（O3②：ls/stat 等探测型命令探测不存在路径是正当动作）；
+      - 含 $ 的参数一律不可信（S2 规则6应已替换/删除；awk/sed 程序体除外）；
       - 其余含 ≥5 字母片段的值：任一片段命中上下文（去空白匹配）即可信
         （<5 字母的子命令/对象词如 link/addr/show 豁免，无法与材料区分）；
       - 纯数字/短值不做校验（无法与材料中的用法示例区分）。
     """
     hay = " ".join([question, material or "", " ".join(runtime.values())])
     hay_ns = _nospace(hay)
+    first_nonopt = next((a for a in seg_args if not a.startswith("-")), "")
     bad: list[str] = []
-    for a in args:
+    for a in check_args:
+        if bin_name in ("awk", "sed") and _PROG_HINT.search(a):
+            continue
+        if a == first_nonopt and bin_name in _PAT_BINS:
+            continue
         if "$" in a:
             bad.append(a)
             continue
@@ -61,6 +73,8 @@ def _unsourced_args(args: list[str], question: str, material: str,
         if not val:
             continue
         if val.startswith("/"):
+            if bin_name not in config.READFILE_ARG_BINS:
+                continue
             probe = val.rstrip("*")
             if val in hay or probe in hay or os.path.exists(probe):
                 continue
@@ -174,7 +188,9 @@ SYSTEM_S2 = (
     "任务：逐条审查并适配，保障每条命令参数正确、可直接执行。允许的适配动作（封闭集合）：\n"
     "1. 参数为空的命令：根据参考资料（man）补全必需参数（如裸 sysctl → sysctl vm.swappiness）；\n"
     "2. <占位符> 用运行态值表中匹配的值替换（表中无匹配值则原样保留占位符）；\n"
-    "3. 交互命令补批量参数（如 top -b -n 1、slabtop -o once）；\n"
+    "3. 交互命令补批量参数（如 top -b -n 1、slabtop -o once）；"
+    "提问涉及进程总数/全系统进程时 ps 须补 -e（如 ps -e --no-headers）；"
+    "提问涉及运行时长/开机多久时优先 uptime 或 cat /proc/uptime（uptime 值为秒）；\n"
     "4. 缺失工具清单中的命令可整条替换为等价只读命令；\n"
     "5. 可加 LC_ALL=C 环境前缀与丢弃式重定向（2>/dev/null 等）；\n"
     "6. 含 $ 变量的参数（如 '$HOME'、'$XDG_SESSION_ID'）：若运行态值表有对应值则替换，"
@@ -273,6 +289,13 @@ def _readme_spans(readme: str):
             yield _TRAIL_COMMENT.sub("", ln).strip(), _ctx_clean(prev)
 
 
+# O7/P5（1122 第三轮）：PAM 栈配置行（auth/account/session/password + 控制词/pam_*.so/
+# 模块参数词 nullok 等）形似命令（首词匹配 _CMDISH）会被候选化执行成 missing——按语法特征过滤
+_PAM_LINE_RE = re.compile(
+    r"^(auth|account|session|password)\s+(\S*pam_[\w.-]+\.so|required|requisite|optional|sufficient|include|substack|[-\[])"
+    r"|^(requisite|required|optional|sufficient|try_first_pass|use_first_pass|nullok|no_pass|use_authtok|set_loginuid|likeauth|broken_shadow)\b")
+
+
 def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[str, str]]:
     """候选命令行（三形态）+契约可解析+静态可放行；返回 (命令行, 上下文标注)。"""
     from .executor import check_tool
@@ -281,6 +304,8 @@ def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[
     for span, ctx in _readme_spans(readme):
         span = span.strip()
         if not span or not _CMDISH.match(span) or _KV_ONLY.match(span):
+            continue
+        if _PAM_LINE_RE.match(span):
             continue
         if span in seen:
             continue
@@ -438,9 +463,11 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
             if debug:
                 _dbg(f"    S2 非法env → 保留")
             continue
-        added = [a for ns, os_ in zip(nt.segs, pc.tool.segs) for a in ns.args
+        added = [(ns, a) for ns, os_ in zip(nt.segs, pc.tool.segs) for a in ns.args
                  if a not in os_.args]
-        unsourced = _unsourced_args(added, question, mat, runtime)
+        unsourced = []
+        for ns, a in added:
+            unsourced += _unsourced_args(ns.name, [a], ns.args, question, mat, runtime)
         if unsourced:
             if debug:
                 _dbg(f"    S2 溯源拦: {unsourced} → 保留")
@@ -482,6 +509,21 @@ def adapt_tools(question: str, result: PlanResult, client, *,
             drop.append(pc)
             if debug:
                 _dbg(f"    ✗ A2裸拦: {pc.cmd}")
+            continue
+        # O2 缺陷（1122 第二轮）：占位符残留 → 拦截（执行只会 grep 字面量，且污染回答）
+        if any(re.search(r"__PH_.+__|<[^>]+>", a)
+               for s in pc.tool.segs for a in s.args):
+            result.blocked.append((pc.cmd, "占位符未替换（S2 未适配）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ O2占位符拦: {pc.cmd}")
+            continue
+        # O2 伴生：交互命令仍裸（无批量参数）→ 会挂到超时
+        if any(s.name in INTERACTIVE_BINS and not s.args for s in pc.tool.segs):
+            result.blocked.append((pc.cmd, "交互命令未加批量参数（如 top -b -n 1）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ O2交互拦: {pc.cmd}")
             continue
         # L 缺陷（1122）：S1 去重在 S2 适配之前，适配可能把两条命令改成同一条
         if pc.cmd in seen_cmds:
@@ -601,8 +643,10 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                 if source == "self":
                     if runtime is None:
                         runtime = ksources.runtime_values()
-                    self_args = [a for s in tool.segs for a in s.args]
-                    unsourced = _unsourced_args(self_args, question, readme, runtime)
+                    unsourced = []
+                    for s in tool.segs:
+                        unsourced += _unsourced_args(s.name, s.args, s.args,
+                                                     question, readme, runtime)
                     if unsourced:
                         result.blocked.append((cmd, f"自补命令参数无出处（{('、'.join(unsourced))[:60]}）"))
                         if debug:
@@ -616,7 +660,8 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                 produced += 1
                 if debug:
                     _dbg(f"    ✓ +{cmd[:44]}  [{source}]")
-                if len(result.commands) >= config.MAX_COMMANDS_PER_TURN:
+                if len(result.commands) >= config.PLAN_CAP:
+                    # v2.4（§5.5）：S1 首轮规划上限 PLAN_CAP=3；执行总帽由编排层按有效执行数控制
                     full = True
                     break
             if full:

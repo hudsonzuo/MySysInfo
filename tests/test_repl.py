@@ -90,9 +90,10 @@ class TestRepl(unittest.TestCase):
         self.assertIn("协作模块未启用", out)
         self.assertIn("【回答】答", out)
 
-    def test_unknown_command(self):
-        out = self.repl.handle("/whatever")
-        self.assertIn("未知命令", out)
+    def test_unknown_command_falls_back_to_question(self):
+        # U2 伴生（第六轮检查）：未知 /xx 回退为提问（防 "/var/log 最大文件？"被误路由）
+        out = self.repl.handle("/whatever 是什么")
+        self.assertIn("【回答】", out)  # 走了问答路径而非命令路径
 
     def test_help(self):
         out = self.repl.handle("/help")

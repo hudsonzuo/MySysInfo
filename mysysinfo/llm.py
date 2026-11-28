@@ -33,6 +33,7 @@ def chat_structured(
     client: ollama.Client | None = None,
     model: str | None = None,
     retries: int | None = None,
+    temperature: float | None = None,
 ) -> T:
     client = client or make_client()
     model = model or config.MODEL
@@ -48,7 +49,7 @@ def chat_structured(
                 model=model,
                 messages=messages,
                 format=schema.model_json_schema(),
-                options={"temperature": config.LLM_TEMPERATURE,
+                options={"temperature": config.LLM_TEMPERATURE if temperature is None else temperature,
                          "num_predict": config.LLM_MAX_TOKENS,
                          "num_ctx": config.LLM_NUM_CTX},
             )

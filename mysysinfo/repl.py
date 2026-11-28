@@ -120,7 +120,11 @@ class Repl:
             return HELP
         if cmd == "/quit" or cmd == "/exit":
             return self.cmd_quit()
-        return f"未知命令 {cmd}，/help 查看可用命令。"
+        # U2 伴生（第六轮检查）：未知 /xx 命令回退为提问（防 "/var/log 最大文件？"类被误路由）
+        known = {"/save", "/history", "/ttl", "/load", "/collab", "/help", "/quit", "/exit"}
+        if cmd in known:
+            return f"未知命令 {cmd}，/help 查看可用命令。"
+        return self.ask(line)
 
 
 def _init_readline() -> None:

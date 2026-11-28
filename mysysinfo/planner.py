@@ -82,9 +82,19 @@ def _unsourced_args(bin_name: str, check_args: list[str], seg_args: list[str],
             continue
         if not _VALUEISH.search(val):
             continue
-        toks = [t for t in _ARG_SPLIT.split(val) if len(t) >= 5]
+        # 规则 7 机械对价（v2.7 §5.4）：值含白名单对侧字段（%cpu/%mem/state 值）→ 必须溯源材料
+        all_toks = _ARG_SPLIT.split(val)
+        r7_toks = [t for t in all_toks if t in RULE7_FIELD_PAIRS]
+        if r7_toks and not any(t in hay_ns for t in r7_toks):
+            bad.append(a)
+            continue
+        # L4（v2.7 §5.4.5）：短词白名单化——3~4 字母 token 纳入溯源
+        # 豁免：SAFE 词表（任意长度）∪ 短词且（全大写列名/非纯字母数字符号）
+        toks = [t for t in all_toks if len(t) >= 3]
         if toks and not any(t in hay_ns for t in toks):
-            if all(t in _SAFE_SUBCMD_WORDS for t in toks):
+            if all(t in _SAFE_SUBCMD_WORDS
+                   or (len(t) < 5 and (t.isupper() or not t.isalpha()))
+                   for t in toks):
                 continue
             if any(val == s or val.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
                 continue
@@ -185,7 +195,8 @@ SYSTEM_S2 = (
     "你是Linux系统信息助手MySysInfo的命令适配模块（S2）。"
     "输入为用户提问、S1 产出的待审查命令（含序号）、参考资料（man 条目/发行版注记）、"
     "运行态值表、缺失工具清单。\n"
-    "任务：逐条审查并适配，保障每条命令参数正确、可直接执行。允许的适配动作（封闭集合）：\n"
+    "任务：逐条审查并适配，保障每条命令参数正确（语法完整 + 对口提问维度）、可直接执行。"
+    "允许的适配动作（封闭集合）：\n"
     "1. 参数为空的命令：根据参考资料（man）补全必需参数（如裸 sysctl → sysctl vm.swappiness）；\n"
     "2. <占位符> 用运行态值表中匹配的值替换（表中无匹配值则原样保留占位符）；\n"
     "3. 交互命令补批量参数（如 top -b -n 1、slabtop -o once）；"
@@ -194,19 +205,56 @@ SYSTEM_S2 = (
     "4. 缺失工具清单中的命令可整条替换为等价只读命令；\n"
     "5. 可加 LC_ALL=C 环境前缀与丢弃式重定向（2>/dev/null 等）；\n"
     "6. 含 $ 变量的参数（如 '$HOME'、'$XDG_SESSION_ID'）：若运行态值表有对应值则替换，"
-    "否则删除该参数或将整条命令标记为不可执行（返回空 cmd_line）。\n"
+    "否则删除该参数或将整条命令标记为不可执行（返回空 cmd_line）；\n"
+    "7. 维度对口修正（窄白名单）：提问与命令的排序/状态字段维度错口时，"
+    "按参考资料值域替换对侧值——仅限 {%cpu↔%mem}（ps --sort，CPU↔内存）与 "
+    "{established↔time-wait}（ss state，活动↔等待），且替换值必须逐字出现在参考资料中。\n"
     "纪律：参数已完整正确的命令保持原样输出（cmd_line 与输入相同）；"
-    "除上述六类外不得有任何改动；不得使用参考资料与运行态值之外的取值。\n"
+    "除上述七类外不得有任何改动；不得使用参考资料与运行态值之外的取值"
+    "（输出中每个参数值必须能在参考资料/运行态值表中找到原词，否则宁可返回空 cmd_line）。\n"
+    "材料末尾的「可用参数值提示」段（«»标记）是参数取值的许可清单。\n"
     "裸命令补参示例：\n"
     "输入: 待适配: 1. sysctl  提问: swappiness参数  材料: SYNOPSIS: sysctl [options] variable[=value]\n"
     "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"sysctl vm.swappiness\"}]}\n"
     "输入: 待适配: 1. ip  提问: 本机IP地址  材料: EXAMPLES: ip addr Shows addresses\n"
     "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"ip -br addr\"}]}\n"
+    "维度对口修正示例（规则7）：\n"
+    "输入: 待适配: 1. ps aux --sort=-%cpu | head -n 5  提问: 哪个程序最占内存  "
+    "材料: ps 手册值域含«--sort=-%mem»排序选项\n"
+    "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"ps aux --sort=-%mem | head -n 5\"}]}\n"
+    "编造拒答反例（重要——值不可溯源时必须拒绝）：\n"
+    "输入: 待适配: 1. grep -c '未分配' /proc/meminfo  提问: 内存可用量  "
+    "材料: SYNOPSIS: grep [OPTIONS] PATTERN [FILE]（无'未分配'相关条目与取值）\n"
+    "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"\"}]}\n"
     "输出JSON：picks 为适配后的命令列表，idx 对应输入序号，cmd_line 为完整命令行"
     "（可用管道；禁止 && 、分号、重定向到文件、后台、命令替换、$变量）。\n"
     "输出示例：\n"
     '{"picks":[{"idx":1,"cmd_line":"iw dev wlo1 link"},{"idx":2,"cmd_line":"free -h"}]}'
 )
+
+# 规则 7 白名单（v2.7 §5.4）：同 flag 取值域的维度对侧对（附实证案例）
+RULE7_FIELD_PAIRS = frozenset({
+    "%cpu", "%mem",          # ps --sort（C9 实证：B35/C8/B36/C9 四题同族）
+    "established", "time-wait",  # ss state（B42 同族实证）
+})
+
+# L2 轻量值域提示（v2.7 §5.4.5）：从材料机械提取 flag=值 形态的许可取值，«» 圈出
+_VALUE_HINT_RE = re.compile(r"(?:--?[a-zA-Z][\w-]{1,}(?:=[%][\w]+|=[A-Z][A-Z_,]+)?|state\s+\w+|[a-z]+=[a-z%][\w.-]*)")
+_VALUE_HINT_WORD_RE = re.compile(r"[= ][%A-Za-z][\w.-]*$")
+
+
+def _value_hints(material: str, limit: int = 12) -> str:
+    """L2 轻量值域表（批次2 前哨）：提取材料中的 flag/取值形态，«» 标记为许可清单。"""
+    seen: list[str] = []
+    for m in _VALUE_HINT_RE.finditer(material):
+        tok = m.group(0).strip()
+        wm = _VALUE_HINT_WORD_RE.search(tok)
+        hint = (wm.group(0)[1:] if wm else tok).strip()
+        if hint and hint not in seen and not hint.isdigit():
+            seen.append(hint)
+        if len(seen) >= limit:
+            break
+    return "、".join(f"«{h}»" for h in seen)
 
 
 @dataclass
@@ -433,8 +481,13 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         f"运行态值表：\n" + ("\n".join(f"{k}: {v}" for k, v in runtime.items()) or "（无）")
         + f"\n\n缺失工具清单：{('、'.join(missing)) or '无'}"
     )
+    hints = _value_hints(mat)
+    if hints:
+        user += f"\n\n可用参数值提示（参数取值许可清单，逐字选用）：{hints}"
     try:
-        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0)
+        # L6（v2.7 §5.4.5）：S2 适配是确定性任务，专用 temperature=0
+        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,
+                              temperature=0.0)
     except LLMError:
         if debug:
             _dbg("    S2 LLM 失败 → 保留 S1 默认")

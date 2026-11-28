@@ -97,6 +97,36 @@ class TestKsources(unittest.TestCase):
         for key in ("待适配命令", "参考资料", "运行态值表", "缺失工具清单"):
             self.assertIn(key, user)
 
+    # ── L2 值域表提取（v2.7 §5.4.5 阶段一） ──
+
+    @unittest.skipUnless(shutil.which("ps"), "ps 不可用")
+    def test_l2_ps_sort_domain(self):
+        d = ksources.value_domains("ps")
+        self.assertIn("--sort", d)
+        self.assertIn("%cpu", d["--sort"])
+        self.assertIn("%mem", d["--sort"])
+
+    @unittest.skipUnless(shutil.which("ss"), "ss 不可用")
+    def test_l2_ss_state_domain(self):
+        d = ksources.value_domains("ss")
+        self.assertIn("state", d)
+        self.assertIn("established", d["state"])
+        self.assertIn("time-wait", d["state"])
+
+    @unittest.skipUnless(shutil.which("systemctl"), "systemctl 不可用")
+    def test_l2_systemctl_type_domain(self):
+        d = ksources.value_domains("systemctl")
+        self.assertTrue("-t" in d or "--type" in d)
+        types = d.get("-t", d.get("--type", []))
+        self.assertIn("service", types)
+
+    def test_l2_format_domains(self):
+        fmt = ksources.format_domains({"--sort": ["%cpu", "%mem"], "state": ["established"]})
+        self.assertIn("«--sort»", fmt)
+        self.assertIn("%cpu", fmt)
+        self.assertIn("«state»", fmt)
+        self.assertEqual(ksources.format_domains({}), "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -481,9 +481,17 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         f"运行态值表：\n" + ("\n".join(f"{k}: {v}" for k, v in runtime.items()) or "（无）")
         + f"\n\n缺失工具清单：{('、'.join(missing)) or '无'}"
     )
-    hints = _value_hints(mat)
-    if hints:
-        user += f"\n\n可用参数值提示（参数取值许可清单，逐字选用）：{hints}"
+    # L2（v2.7 §5.4.5 阶段一）：值域表——从当前机器的 --help/man 提取权威取值清单
+    primary = pc.tool.segs[0].name if pc.tool.segs else ""
+    if primary:
+        domains = ksources.value_domains(primary)
+        domain_lines = ksources.format_domains(domains)
+        if domain_lines:
+            user += f"\n\n值域表（参数取值许可清单，只能从中选择，逐字选用）：\n{domain_lines}"
+        else:
+            hints = _value_hints(mat)
+            if hints:
+                user += f"\n\n可用参数值提示（参数取值许可清单，逐字选用）：{hints}"
     try:
         # L6（v2.7 §5.4.5）：S2 适配是确定性任务，专用 temperature=0
         out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,

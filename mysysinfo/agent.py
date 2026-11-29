@@ -1,12 +1,13 @@
 from types import SimpleNamespace
+import re
 import sys
 import time
 
 from . import config
 from .composer import ComposeResult, compose, compose_out_of_domain
-from .executor import ExecResult, run_all
+from .executor import ExecResult, run_all, run
 from .llm import make_client
-from .planner import PlanResult, plan
+from .planner import PlanResult, plan, retry_adapt_with_hints
 from .treeindex import TreeIndex
 from .understanding import understand
 
@@ -15,17 +16,41 @@ def _dbg(msg: str) -> None:
     print(f"[agent] {msg}", file=sys.stderr, flush=True)
 
 
+# L5（v2.7 §5.5）：值域提示类错误特征——输出含合法值线索的命令错误
+_VALUE_HINT_RE = re.compile(
+    r"未知列|unknown column|invalid option|unknown option|"
+    r"Use -t help|available columns|unknown.*type|not recognized|"
+    r"可用值|allowed values|Available unit types"
+)
+
+
+def _is_value_hint_error(r: ExecResult) -> bool:
+    """L5 (v2.7 §5.5)：exit≠0 且输出含值域提示。
+
+    区别于 grep 类零匹配（exit=1 输出 "0"/空——特征词不命中）。
+    """
+    if r.status != "ok" or r.exit_code in (0, None):
+        return False
+    out = r.output or ""
+    if not out.strip():
+        return False
+    return bool(_VALUE_HINT_RE.search(out))
+
+
 def _loop_decision(plan_res: PlanResult | None,
                    exec_results: list[ExecResult]) -> tuple[bool, list[tuple[str, str]], set[str], set[str]]:
-    """D8 触发判定：触发={blocked,missing}；timeout/exit≠0 仅入上下文（§5.5 口径）。"""
+    """D8+L5 触发判定：触发={blocked,missing} ∪ L5={exit≠0∧值域提示}；timeout/普通exit≠0 仅入上下文（§5.5 口径）。"""
     blocked = list(plan_res.blocked) if plan_res else []
     missing = [(r.cmd, f"工具未安装：{r.missing_bin}") for r in exec_results if r.status == "missing"]
-    context = blocked + missing + [
+    # L5 (v2.7 §5.5)：值域提示类失败触发回路，错误输出作为失败上下文
+    value_hints = [(r.cmd, f"参数错误（值域线索，含合法值清单）：{(r.output or '')[:120]}")
+                   for r in exec_results if _is_value_hint_error(r)]
+    context = blocked + missing + value_hints + [
         (r.cmd, f"status={r.status} exit={r.exit_code}")
         for r in exec_results
         if r.status == "timeout" or (r.status == "ok" and r.exit_code not in (0, None))
     ]
-    trigger = bool(blocked or missing)
+    trigger = bool(blocked or missing or value_hints)
     exclude: set[str] = {pc.cmd for pc in plan_res.commands} if plan_res else set()
     exclude |= {c for c, _ in blocked}
     missing_bins: set[str] = set()
@@ -88,6 +113,32 @@ class Agent:
         # v2.4（§5.5）：有效执行记账——missing 未执行（零耗时/不进上下文），不占预算
         executed = sum(1 for r in exec_results if r.status != "missing")
         budget_left = config.MAX_COMMANDS_PER_TURN - executed
+        # L5 (v2.7 §5.5)：目标性 S2 重试——值域提示类错误不走全量重规划（成本低）
+        l5_cap = 2  # 每轮最多 L5 重试次数
+        for r in exec_results[:]:
+            if l5_cap <= 0 or budget_left <= 0:
+                break
+            if not _is_value_hint_error(r):
+                continue
+            corrected = retry_adapt_with_hints(
+                question, r.cmd, r.output or "", self.client)
+            if corrected and corrected.cmd not in exclude:
+                if debug:
+                    _dbg(f"  L5 重试: {r.cmd[:40]} → {corrected.cmd[:40]}")
+                new_result = run(corrected.cmd, corrected.purpose)
+                exec_results.append(new_result)
+                plan_res.commands.append(corrected)
+                budget_left -= 1
+                l5_cap -= 1
+                if new_result.status == "ok" and new_result.exit_code == 0:
+                    if debug:
+                        _dbg(f"  L5 成功: {corrected.cmd[:40]}")
+                else:
+                    if debug:
+                        _dbg(f"  L5 仍失败: exit={new_result.exit_code}")
+            else:
+                if debug:
+                    _dbg(f"  L5 无修正（S2 未产或已排除）")
         trigger, failures, exclude, missing_bins = _loop_decision(plan_res, exec_results)
         if debug:
             _dbg(f"D8 回路判定: trigger={trigger} budget_left={budget_left} "

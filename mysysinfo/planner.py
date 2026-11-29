@@ -529,6 +529,65 @@ def build_user_s2(question: str, items: list[str], materials: list[str],
     )
 
 
+def retry_adapt_with_hints(question: str, failed_cmd: str, error_output: str,
+                           client) -> PlannedCommand | None:
+    """L5 (v2.7 §5.5)：目标性 S2 重试——错误输出作为权威材料，修正参数后返回。
+
+    流程：失败命令 → 提取错误中的值域线索 → 注入 S2 材料 → S2 重适配 → 验证链。
+    不走 S1（命令名已验证），只修正参数——比 D8 全量重规划成本低（1 次 S2 调用）。
+    """
+    from .contract import import_tools as _import
+    from .executor import check_tool as _check
+
+    tools = _import(failed_cmd)
+    if not tools or len(tools) != 1:
+        return None
+    orig_tool = tools[0]
+    # L5 材料 = 原始 S2 材料 + 错误输出（含合法值清单）
+    mat = _s2_material(orig_tool, config.S2_MAT_TOK * 4, question)
+    if error_output:
+        mat += f"\n\n错误反馈（上一次执行的错误，含合法值清单，请据此修正参数）：\n{error_output[:500]}"
+    # 值域表
+    primary = orig_tool.segs[0].name if orig_tool.segs else ""
+    domains = ksources.value_domains(primary) if primary else {}
+    domain_lines = ksources.format_domains(domains)
+    user = (
+        f"用户提问：{question}\n\n"
+        f"上次失败的命令：{failed_cmd}\n\n"
+        f"错误信息（含合法值清单）：\n{error_output[:500]}\n\n"
+        f"参考资料：\n{mat or '（无）'}\n"
+    )
+    if domain_lines:
+        user += f"\n值域表（参数取值许可清单）：\n{domain_lines}"
+    user += (
+        "\n请根据错误信息和值域表修正参数。输出修正后的完整命令行。"
+        "若无法修正则输出空 cmd_line。"
+    )
+    try:
+        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,
+                              temperature=0.0)
+    except LLMError:
+        return None
+    for p in out.picks:
+        line = (p.cmd_line or "").strip()
+        if not line or line == failed_cmd:
+            continue  # 未修正
+        corrected = _import(line)
+        if not corrected or len(corrected) != 1:
+            continue
+        nt = corrected[0]
+        # 验证链（简化版：段名不变 + 静态检查通过）
+        ok_names = {s.name for s in orig_tool.segs}
+        if {s.name for s in nt.segs} - ok_names:
+            continue
+        ok, reason = _check(nt)
+        if not ok:
+            continue
+        return PlannedCommand(cmd=nt.cmd, purpose=orig_tool.purpose,
+                              source_path="", tool=nt, source="l5_retry")
+    return None
+
+
 def _adapt_one(question: str, pc: PlannedCommand, client,
                runtime: dict[str, str], *, debug: bool = False) -> None:
     """S2 单命令适配：一命令一 LLM 调用（2026-11-19 裁决，替代批量模式）。"""

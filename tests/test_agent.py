@@ -101,6 +101,32 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(len(oks), 3)
         self.assertEqual(len(ag.last.exec), 6)  # 3 missing + 3 ok
 
+    def test_l5_value_hint_error_detected(self):
+        # L5 (v2.7 §5.5)：exit≠0 + 值域提示 → 触发
+        from mysysinfo.agent import _is_value_hint_error
+        r1 = ExecResult(cmd="systemctl --type=cron", purpose="", status="ok",
+                        exit_code=1, output="Unknown unit type. Use -t help.")
+        r2 = ExecResult(cmd="grep -c enabled /f", purpose="", status="ok",
+                        exit_code=1, output="0")
+        r3 = ExecResult(cmd="lsblk -o XX", purpose="", status="ok",
+                        exit_code=1, output="lsblk: 未知列: XX")
+        r4 = ExecResult(cmd="ok cmd", purpose="", status="ok",
+                        exit_code=0, output="success")
+        self.assertTrue(_is_value_hint_error(r1))
+        self.assertFalse(_is_value_hint_error(r2))  # grep 零匹配不触发
+        self.assertTrue(_is_value_hint_error(r3))
+        self.assertFalse(_is_value_hint_error(r4))  # exit=0 不触发
+
+    def test_l5_value_hint_in_loop_decision(self):
+        # L5：值域提示类失败进入 D8 触发与上下文
+        from mysysinfo.agent import _loop_decision
+        plan = PlanResult(commands=[])
+        execs = [ExecResult(cmd="systemctl --type=cron", purpose="", status="ok",
+                            exit_code=1, output="Unknown unit type. Use -t help.")]
+        trigger, failures, _, _ = _loop_decision(plan, execs)
+        self.assertTrue(trigger)
+        self.assertTrue(any("值域线索" in f[1] for f in failures))
+
     def test_loop_stops_on_same_missing_bin(self):
         c = FakeClient([
             ujson(paths=[("net-网络/通达检查", 90, True)]),

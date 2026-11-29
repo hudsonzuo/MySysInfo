@@ -185,6 +185,7 @@ class S1PlanOut(BaseModel):
 class S2Pick(BaseModel):
     idx: int
     cmd_line: str
+    field_choices: dict[str, str] = {}  # L1（v2.7）：enum 约束的字段选择（解码级强制）
 
 
 class S2Out(BaseModel):
@@ -237,6 +238,67 @@ RULE7_FIELD_PAIRS = frozenset({
     "%cpu", "%mem",          # ps --sort（C9 实证：B35/C8/B36/C9 四题同族）
     "established", "time-wait",  # ss state（B42 同族实证）
 })
+
+
+# ═══════════════════════════════════════════════════════════════════
+# L1 选择/装配分离（v2.7 §5.4.5 阶段二）
+# ═══════════════════════════════════════════════════════════════════
+
+def _build_s2_format_schema(domains: dict[str, list[str]], cmd: str) -> dict | None:
+    """L1 动态 enum schema（v2.7 §5.4.5）：为命令中出现的值域 flag 构建 enum 约束。
+
+    仅当命令含 ≥1 个有值域的 flag 时返回修改后 schema（否则 None → 用默认）。
+    field_choices 是 additive 通道：cmd_line 仍为自由文本，enum 只约束 field_choices。
+    """
+    cmd_flags: dict[str, list[str]] = {}
+    for flag, values in domains.items():
+        if not values:
+            continue
+        # flag 出现在命令中（--flag=value 或 flag value 形态）
+        if re.search(rf"{re.escape(flag)}[=\s]", cmd):
+            cmd_flags[flag] = values
+    if not cmd_flags:
+        return None
+
+    schema = S2Out.model_json_schema()
+    try:
+        # pydantic v2 用 $ref 引用 S2Pick——需解引用到 $defs
+        pick_def = schema["$defs"]["S2Pick"]
+        pick_props = pick_def["properties"]
+    except (KeyError, TypeError):
+        return None
+    enum_props = {}
+    for flag, values in cmd_flags.items():
+        enum_props[flag] = {"type": "string", "enum": values[:20]}
+    pick_props["field_choices"] = {
+        "type": "object",
+        "properties": enum_props,
+    }
+    return schema
+
+
+def _assemble_field_choices(cmd: str, choices: dict[str, str]) -> str:
+    """L1 装配器（v2.7 §5.4.5）：用 field_choices 替换 cmd 中的对应 flag 值。
+
+    两种 flag 形态：
+    - --flag=value（如 --sort=-%cpu → --sort=-%mem，保留 +/- 符号）
+    - flag value（如 state established → state time-wait）
+    field_choices 值来自 enum（解码级保证合法），装配即确定性替换。
+    """
+    result = cmd
+    for flag, new_val in choices.items():
+        if not new_val:
+            continue
+        # 形态1：--flag=value
+        m = re.search(rf"({re.escape(flag)})=([-+]?)(\S+)", result)
+        if m and m.group(3) != new_val:
+            result = result[:m.start()] + f"{m.group(1)}={m.group(2)}{new_val}" + result[m.end():]
+            continue
+        # 形态2：flag value（空格分隔）
+        m = re.search(rf"({re.escape(flag)}\s+)(\S+)", result)
+        if m and m.group(2) != new_val:
+            result = result[:m.start()] + f"{m.group(1)}{new_val}" + result[m.end():]
+    return result
 
 # L2 轻量值域提示（v2.7 §5.4.5）：从材料机械提取 flag=值 形态的许可取值，«» 圈出
 _VALUE_HINT_RE = re.compile(r"(?:--?[a-zA-Z][\w-]{1,}(?:=[%][\w]+|=[A-Z][A-Z_,]+)?|state\s+\w+|[a-z]+=[a-z%][\w.-]*)")
@@ -482,6 +544,7 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         + f"\n\n缺失工具清单：{('、'.join(missing)) or '无'}"
     )
     # L2（v2.7 §5.4.5 阶段一）：值域表——从当前机器的 --help/man 提取权威取值清单
+    domains: dict[str, list[str]] = {}
     primary = pc.tool.segs[0].name if pc.tool.segs else ""
     if primary:
         domains = ksources.value_domains(primary)
@@ -492,10 +555,12 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
             hints = _value_hints(mat)
             if hints:
                 user += f"\n\n可用参数值提示（参数取值许可清单，逐字选用）：{hints}"
+    # L1（v2.7 §5.4.5 阶段二）：动态 enum schema——解码级强制 field_choices 取值
+    format_schema = _build_s2_format_schema(domains, pc.cmd) if domains else None
     try:
         # L6（v2.7 §5.4.5）：S2 适配是确定性任务，专用 temperature=0
         out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,
-                              temperature=0.0)
+                              temperature=0.0, format_schema=format_schema)
     except LLMError:
         if debug:
             _dbg("    S2 LLM 失败 → 保留 S1 默认")
@@ -504,6 +569,13 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         line = (p.cmd_line or "").strip()
         if not line:
             continue
+        # L1（v2.7 §5.4.5 阶段二）：field_choices 装配——enum 保证值合法，装配为确定性替换
+        if p.field_choices:
+            assembled = _assemble_field_choices(line, p.field_choices)
+            if assembled != line:
+                if debug:
+                    _dbg(f"    L1 装配: {line[:32]} → {assembled[:32]}")
+                line = assembled
         tools = import_tools(line, pc.purpose)
         if not tools or len(tools) != 1:
             if debug:

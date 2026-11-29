@@ -5,7 +5,8 @@ from pathlib import Path
 from test_llm import FakeClient
 from test_treeindex import build_tree
 
-from mysysinfo.planner import plan, readme_command_lines
+from mysysinfo.planner import (S2Pick, _assemble_field_choices,
+                               _build_s2_format_schema, plan, readme_command_lines)
 from mysysinfo.treeindex import TreeIndex
 from mysysinfo.understanding import PathScore
 
@@ -341,6 +342,50 @@ class TestPlan(unittest.TestCase):
         idx = self._write_readme("# t\n用法：`uptime`\n")
         res = self._plan_one(idx, "loginctl list-users", question="登录用户")
         self.assertEqual([x.cmd for x in res.commands], ["loginctl list-users"])
+
+    # ── L1 选择/装配分离（v2.7 §5.4.5 阶段二） ──
+
+    def test_l1_assemble_field_choices_eq_form(self):
+        # L1 装配器：--flag=value 形态（--sort=-%cpu → --sort=-%mem）
+        result = _assemble_field_choices(
+            "ps aux --sort=-%cpu | head -n 5", {"--sort": "%mem"})
+        self.assertIn("--sort=-%mem", result)
+        self.assertNotIn("--sort=-%cpu", result)
+
+    def test_l1_assemble_field_choices_space_form(self):
+        # L1 装配器：flag value 形态（state established → state time-wait）
+        result = _assemble_field_choices(
+            "ss -tun state established", {"state": "time-wait"})
+        self.assertIn("state time-wait", result)
+        self.assertNotIn("state established", result)
+
+    def test_l1_assemble_no_change_on_same_value(self):
+        # L1 装配器：值相同时不改动
+        cmd = "ps aux --sort=-%cpu"
+        result = _assemble_field_choices(cmd, {"--sort": "%cpu"})
+        self.assertEqual(result, cmd)
+
+    def test_l1_build_s2_format_schema(self):
+        # L1 动态 schema：命令含值域 flag 时构建 enum（pydantic v2 $defs 结构）
+        domains = {"--sort": ["%cpu", "%mem", "pid"], "state": ["established", "time-wait"]}
+        schema = _build_s2_format_schema(domains, "ps aux --sort=-%cpu")
+        self.assertIsNotNone(schema)
+        pick_props = schema["$defs"]["S2Pick"]["properties"]
+        self.assertIn("field_choices", pick_props)
+        self.assertIn("enum", pick_props["field_choices"]["properties"]["--sort"])
+        self.assertIn("%cpu", pick_props["field_choices"]["properties"]["--sort"]["enum"])
+
+    def test_l1_build_s2_format_schema_no_match(self):
+        # L1 动态 schema：命令不含值域 flag → 返回 None（用默认 schema）
+        domains = {"--sort": ["%cpu", "%mem"]}
+        schema = _build_s2_format_schema(domains, "uptime")
+        self.assertIsNone(schema)
+
+    def test_l1_s2pick_field_choices_accepted(self):
+        # L1：S2Pick 含 field_choices 字段（pydantic 验证）
+        pick = S2Pick(idx=1, cmd_line="ps aux --sort=-%mem",
+                      field_choices={"--sort": "%mem"})
+        self.assertEqual(pick.field_choices["--sort"], "%mem")
 
     def test_o7_pam_config_lines_not_candidates(self):
         # O7（第三轮回归）：PAM 栈配置行不得被候选化

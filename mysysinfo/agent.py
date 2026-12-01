@@ -115,6 +115,8 @@ class Agent:
         budget_left = config.MAX_COMMANDS_PER_TURN - executed
         # L5 (v2.7 §5.5)：目标性 S2 重试——值域提示类错误不走全量重规划（成本低）
         l5_cap = 2  # 每轮最多 L5 重试次数
+        # v2.8：exclude 须先于 L5 判重构造（原在 _loop_decision 才赋值 → UnboundLocalError）
+        exclude = {pc.cmd for pc in plan_res.commands} | {c for c, _ in plan_res.blocked}
         for r in exec_results[:]:
             if l5_cap <= 0 or budget_left <= 0:
                 break
@@ -128,6 +130,7 @@ class Agent:
                 new_result = run(corrected.cmd, corrected.purpose)
                 exec_results.append(new_result)
                 plan_res.commands.append(corrected)
+                exclude.add(corrected.cmd)
                 budget_left -= 1
                 l5_cap -= 1
                 if new_result.status == "ok" and new_result.exit_code == 0:

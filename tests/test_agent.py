@@ -127,6 +127,27 @@ class TestAgent(unittest.TestCase):
         self.assertTrue(trigger)
         self.assertTrue(any("值域线索" in f[1] for f in failures))
 
+    def test_l5_retry_corrected_no_crash(self):
+        # 1129 三轮实测崩溃根因：L5 修正命中时 exclude 未先赋值 → UnboundLocalError 整题崩溃
+        (self.root / "net-网络" / "通达检查" / "README.md").write_text(
+            "# 通达检查\n用法：`findmnt --noheadings -o %util /`\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        c = FakeClient([
+            ujson(paths=[("net-网络/通达检查", 90, True)]),
+            rjson(paths=[("net-网络/通达检查", 90, True)]),
+            pjson([("findmnt --noheadings -o %util /", "查")]),
+            '{"picks":[]}',
+            '{"picks":[{"idx":1,"cmd_line":"findmnt /"}]}',
+            '{"picks":[]}',
+            cjson(),
+        ])
+        ag = Agent(index=idx, client=c)
+        self._chat_quiet(ag, "网络通不通")
+        self.assertEqual(c.calls, 7)
+        self.assertEqual([r.exit_code for r in ag.last.exec], [1, 0])
+        self.assertEqual(ag.last.exec[1].cmd, "findmnt /")
+        self.assertEqual(len(ag.last.plan.commands), 2)
+
     def test_loop_stops_on_same_missing_bin(self):
         c = FakeClient([
             ujson(paths=[("net-网络/通达检查", 90, True)]),

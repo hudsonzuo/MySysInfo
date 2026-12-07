@@ -4,7 +4,8 @@
 来源：实测 TOOL:lsusb, systemctl  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - Intel **AX201 Bluetooth**（USB 8087:0026，usb@1:14，驱动 btusb，与 CNVi WiFi 同封装）  
 - 蓝牙硬件 ✓、bluez 5.86 + bluez-qt 已装；bluetooth.service **inactive**  

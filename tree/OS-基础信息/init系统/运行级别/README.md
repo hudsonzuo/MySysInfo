@@ -6,12 +6,15 @@
   
 systemd 无传统"运行级"，以 **target**（聚合型 unit）承接该语义。  
   
-## 本机实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - default.target → **graphical.target**（全默认进图形）  
 - 挂点：sddm 挂 multi-user.target.wants；getty@tty1 挂 getty.target  
   
-## 拉起链（指令实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：拉起链（指令实测）
+快照日期：2026-10-25
   
 ```  
 graphical.target（Requires=multi-user；Wants=display-manager）  

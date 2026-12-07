@@ -34,6 +34,7 @@ PLAN_CAP = 3                # S1 首轮规划上限（压陪跑噪声与 S2 调�
 MAX_ATTEMPTS_PER_TURN = 6   # 尝试帽（含 missing；当前单轮 D8 下防御性，D8 循环化前置条件）
 COMPOSER_CMD_OUT_CAP = 2048
 REF_README_CAP = 3072
+SNAPSHOT_STALE_DAYS = 7     # T1-A：历史实测快照超龄天数——超过则注入时整段丢弃（仅保留再验证命令）
 S2_MAT_TOK = 1500
 S2_DOC_TOK = 1000
 S2_TOTAL_TOK = 5000

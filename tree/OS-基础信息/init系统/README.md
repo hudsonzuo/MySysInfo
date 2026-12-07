@@ -5,7 +5,8 @@
 来源：实测 TOOL:systemctl --version/get-default/is-enabled/is-active, ps, DIR:/etc/systemd/, DIR:/usr/lib/systemd/system/  
 验证：2026-10-24（2026-10-25 复核）  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - **systemd 260**（260.1），PID1：`/usr/lib/systemd/systemd --switched-root --system --deserialize=52 # splash`  
   - `# splash` 字面参数 = UKI cmdline 之谜的运行态印证（→ 引导器/systemd-boot）  

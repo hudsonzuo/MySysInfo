@@ -4,7 +4,8 @@
 来源：实测 FILE:/sys/kernel/security/lsm, /proc/config.gz  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 活动栈：`lockdown,capability,landlock,yama,bpf,ima,evm`  
 - SELinux=y、AppArmor=y 已编译但**未激活**（需 cmdline lsm= 或策略包，见 health/安全状况）  

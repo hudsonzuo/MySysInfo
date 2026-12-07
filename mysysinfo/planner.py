@@ -451,18 +451,22 @@ def build_user_p(question: str, path: str, readme: str, candidates: list[tuple[s
     )
 
 
-def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
+def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> tuple[str, list[str]]:
     """S2 材料：由提问驱动（不依赖 S1 的 args），裸命令与带参命令同等对待。
 
     三路提取：SYNOPSIS + EXAMPLES + 提问关键词匹配条目。
+    返回 (材料, 来源标签)——来源标签供 debug 展示本机资料（man/doc）使用情况。
     """
     head = tool.segs[0]
     name = head.name
+    cache_hit = (ksources.CACHE_DIR / f"man-{name}.txt").is_file()
     man = ksources.man_text(name)
     if not man:
-        return ksources.doc_gentoo(name)[:budget_chars]
+        doc = ksources.doc_gentoo(name)[:budget_chars]
+        return doc, (["doc:gentoo"] if doc else [])
     cap = budget_chars
     parts: list[str] = []
+    sources: list[str] = [f"man({'缓存' if cache_hit else '现取'})"]
 
     # 路1：SYNOPSIS（必提——骨架语法，S2 判断必需参数的依据）
     m = re.search(r"^SYNOPSIS\s*$", man, re.M)
@@ -471,6 +475,7 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         end = re.search(r"^[A-Z][A-Z \-]{3,}\s*$", tail, re.M)
         syn = " ".join(tail[:end.start() if end else len(tail)].split())[:400]
         parts.append(f"SYNOPSIS: {syn}")
+        sources.append("SYNOPSIS")
 
     # 路2：EXAMPLES（具体用法——man ip 的 "ip addr → Shows addresses" 正是提问映射）
     m = re.search(r"^EXAMPLES?\s*$", man, re.M)
@@ -480,11 +485,13 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         examples = tail[:end.start() if end else len(tail)].strip()
         if examples:
             parts.append("EXAMPLES:\n" + examples[:600])
+            sources.append("EXAMPLES")
 
     # 路3：提问关键词匹配（从 man 中找含提问关键词的子命令/选项条目）
     if question:
         q_ns = _nospace(question)
         keywords = [q_ns[i:i + 3] for i in range(0, len(q_ns) - 2, 2)]
+        found_kw = False
         for i, ln in enumerate(man.splitlines()):
             if any(kw in ln for kw in keywords if len(kw) >= 2):
                 block = []
@@ -493,8 +500,11 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
                 b = " ".join(block)[:300]
                 if b and b not in "".join(parts):
                     parts.append(f"相关条目: {b}")
+                    found_kw = True
                 if sum(len(x) for x in parts) >= cap // 2:
                     break
+        if found_kw:
+            sources.append("关键词条目")
 
     # 路4：S1 已有参数的条目（带参命令的常规提取——仍保留但不再是唯一来源）
     tokens = [a for a in head.args if a.startswith("-")]
@@ -505,14 +515,16 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         existing = ksources.man_entries(name, tokens)
         if existing and existing not in "".join(parts):
             parts.append(existing[:cap // 3])
+            sources.append("S1参数条目")
 
     # 路5：doc 兜底
     if sum(len(x) for x in parts) < 200:
         doc = ksources.doc_gentoo(name)
         if doc:
             parts.append(doc[:cap // 4])
+            sources.append("doc:gentoo")
 
-    return "\n\n".join(parts)[:cap]
+    return "\n\n".join(parts)[:cap], sources
 
 
 def build_user_s2(question: str, items: list[str], materials: list[str],
@@ -544,7 +556,7 @@ def retry_adapt_with_hints(question: str, failed_cmd: str, error_output: str,
         return None
     orig_tool = tools[0]
     # L5 材料 = 原始 S2 材料 + 错误输出（含合法值清单）
-    mat = _s2_material(orig_tool, config.S2_MAT_TOK * 4, question)
+    mat, mat_src = _s2_material(orig_tool, config.S2_MAT_TOK * 4, question)
     if error_output:
         mat += f"\n\n错误反馈（上一次执行的错误，含合法值清单，请据此修正参数）：\n{error_output[:500]}"
     # 值域表
@@ -591,10 +603,11 @@ def retry_adapt_with_hints(question: str, failed_cmd: str, error_output: str,
 def _adapt_one(question: str, pc: PlannedCommand, client,
                runtime: dict[str, str], *, debug: bool = False) -> None:
     """S2 单命令适配：一命令一 LLM 调用（2026-11-19 裁决，替代批量模式）。"""
-    mat = _s2_material(pc.tool, config.S2_MAT_TOK * 4, question)
+    mat, mat_src = _s2_material(pc.tool, config.S2_MAT_TOK * 4, question)
     missing = sorted({s.name for s in pc.tool.segs if not shutil.which(s.name)})
     if debug:
-        _dbg(f"    S2 单条: {pc.cmd[:36]}  材料={len(mat) // 4}t  缺失={missing or '无'}")
+        _dbg(f"    S2 单条: {pc.cmd[:36]}  材料={len(mat) // 4}t  缺失={missing or '无'}"
+             f"  本机资料=[{'，'.join(mat_src) or '无'}]")
     user = (
         f"用户提问：{question}\n\n"
         f"待适配命令：1. {pc.cmd}\n\n"
@@ -608,6 +621,11 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
     if primary:
         domains = ksources.value_domains(primary)
         domain_lines = ksources.format_domains(domains)
+        if debug:
+            if domains:
+                _dbg(f"    S2 值域: {primary} {len(domains)} 旗标（本机资料: --help+man）")
+            else:
+                _dbg(f"    S2 值域: {primary} 无值域表（本机资料: --help+man 提取失败，降级）")
         if domain_lines:
             user += f"\n\n值域表（参数取值许可清单，只能从中选择，逐字选用）：\n{domain_lines}"
         else:
@@ -703,7 +721,8 @@ def adapt_tools(question: str, result: PlanResult, client, *,
                 _dbg(f"    ✗ A2裸拦: {pc.cmd}")
             continue
         # O2 缺陷（1122 第二轮）：占位符残留 → 拦截（执行只会 grep 字面量，且污染回答）
-        if any(re.search(r"__PH_.+__|<[^>]+>", a)
+        # 1203 两轮终验补充：大写裸词占位符（PKG/FILE/XXX——README 表格写法）一并拦截
+        if any(re.search(r"__PH_.+__|<[^>]+>|\b(?:PKG|FILE|XXX|SRC|用户名|设备名)\b", a)
                for s in pc.tool.segs for a in s.args):
             result.blocked.append((pc.cmd, "占位符未替换（S2 未适配）"))
             drop.append(pc)
@@ -755,11 +774,13 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
             continue
         candidates = readme_command_lines(readme)
         if debug:
-            _dbg(f"  路径 {ps.path}: {len(candidates)} 候选")
+            src_tags = [c[:20] for c, _ in candidates[:4]]
+            _dbg(f"  路径 {ps.path}: {len(candidates)} 候选（树知识库） {src_tags}")
         try:
             out = chat_structured(S1PlanOut, SYSTEM_P1,
-                                  build_user_p(question, ps.path, readme, candidates,
-                                               previous_failures), client=client)
+                                  build_user_p(question, ps.path,
+                                               index.read_leaf_refined(ps.path) or readme,
+                                               candidates, previous_failures), client=client)
         except LLMError:
             if debug:
                 _dbg(f"  路径 {ps.path}: S1 LLM 调用失败")
@@ -835,6 +856,8 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                 if source == "self":
                     if runtime is None:
                         runtime = ksources.runtime_values()
+                        if debug:
+                            _dbg(f"    运行态值表（Python 直读 /sys）: {len(runtime)} 项——{', '.join(runtime.keys())}")
                     unsourced = []
                     for s in tool.segs:
                         unsourced += _unsourced_args(s.name, s.args, s.args,

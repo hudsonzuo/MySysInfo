@@ -4,7 +4,8 @@
 来源：实测 TOOL:lshw, TOOL:ip link  
 验证：2026-10-24（lshw 对照修正：非千兆）  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - enp2s0：**Realtek RTL8125 2.5GbE**（rev 05，主板集成，**02:00.0** = Root Port #15 下游），MAC a4:0c:66:28:da:c8，NIC 固件 rtl8125b-2_0.0.2  
 - 能力：10/100/1000/2500 自协商（lshw root：capacity 2500Mbit/s）  

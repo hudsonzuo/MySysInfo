@@ -10,7 +10,9 @@
 - [systemd-boot/](systemd-boot/) — 本机引导器、BootOrder 分析、**UKI 组装链**（kernel-install+dracut+ukify）；含 [安全启动/](systemd-boot/安全启动/)：本机状态、四密钥原理、sbctl 开启三步、shim 转发 vs 原生 db  
 - [grub/](grub/) — 残留安装与双轨更新（条目链式加载同一 UKI）；含 [安全启动/](grub/安全启动/)：shim→grub 链、MOK/sbat/BootHole  
   
-## 本机启动链条（实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机启动链条（实测）
+快照日期：2026-10-24
   
 ```  
 UEFI(AMI 1005)  
@@ -23,6 +25,7 @@ UEFI(AMI 1005)
 - EFI 变量区共 101 项（含 PK/KEK/db/SecureBoot，值需 root 读）  
 - 我们不把 EFI stub 视为引导器；UKI 是 EFI stub 的升级形态  
   
-## 原始快照  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - [root_probe](root_probe)：2026-10-24 root 实测（loader.conf、EFI/Linux 清单、bootctl list、grub.cfg 条目）  

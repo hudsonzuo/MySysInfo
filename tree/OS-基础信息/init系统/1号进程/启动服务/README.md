@@ -23,7 +23,9 @@
 | 按需 | socket/dbus/path 触发 | sockets.target 全家（journald×3、logind-varlink…） |  
 | 定时 | timer | tmpfiles-clean.timer |  
   
-## 本机 target 拉起链（实测指令）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机 target 拉起链（实测指令）
+快照日期：2026-10-25
   
 ```  
 default.target→graphical.target（Requires=multi-user，Wants=display-manager）  

@@ -19,6 +19,11 @@ SYSTEM_C = (
     "回答中的每个数值/型号/路径必须能在某条命令输出中逐字找到出处"
     "（统计行数得到的计数须可复核；禁止把A命令的数值安到B命令的对象上；禁止拼接不同输出的数值）；"
     "命令执行成功且有输出时，回答必须基于该输出归纳，不得声称'未发现/没有列出'；"
+    "标注[输出为错误信息，非实测数据]的命令：其输出是错误提示而非数据，analysis 禁止叙述为'成功/已获取'，answer 禁止引用其内容作结论；"
+    "标注[输出已截断]的命令：截断窗口内未见某对象≠该对象不存在，禁止据此输出'未安装/未发现/没有'类否定结论，须表述为'未见（输出截断）'；"
+    "信源优先级（冲突时从高到低）：本轮命令实测输出＞用户提问＞参考知识；参考知识与实测冲突时以实测为准，并注明'与历史记录不符'；"
+    "systemctl 语义：oneshot 型服务（*-load/-store.service 等）显示 inactive (dead) 通常表示'本次已执行完毕'而非'未运行'——"
+    "判读须结合 journalctl 的 Starting/Finished 记录，不得仅凭 inactive 断言服务未运行/规则未装载；"
     "逐条对账：exit=0且输出非空的命令，其结论维度禁止回答'未获取/未发现'（输出在眼前不得无视）；"
     "输出明示零项（如'0 loaded units listed'）时数量就是0，禁止给出其他数字或编造名称，也禁止回答'已启用/正在运行'；"
     "answer与analysis只能引用对账提示中列出的命令（清单外命令视为未执行，禁止提及其输出或结果）；"
@@ -30,6 +35,10 @@ SYSTEM_C = (
     "命令exit≠0且无输出=该维度信息未获取，须如实说明，不得臆测来源或措辞；"
     "若工具拿不到而参考知识中有本机历史实测记录，以'参考知识（历史实测，未经本次验证）：…'引用并说明当前无法实测的原因；"
     "禁止用其他维度信息顶替问题所问的维度（如问规格时用容量作答）；\n"
+    "评分维度（tool_score/self_score 的依据，按重要性排序）："
+    "证据忠实度（每个结论可溯源到某条命令输出）＞覆盖度（问题各维度是否被实测覆盖）＞确定性；"
+    "如实回答'本次未获取到'并说明原因（被拦截/未安装/无权限/输出为错误信息）的回答，self_score 不低于 70"
+    "——诚实不扣分，编造必重罚；tool_score 须与命令实际产出对账（系统另按有效实测数据占比封顶）；\n"
     "tool_score：工具效果0~100（成功且有信息量的命令占比与输出质量；完全没有命令时填0）；\n"
     "self_score：自评0~100（回答完整度与置信度）。\n"
     "输出示例：\n"
@@ -62,6 +71,130 @@ def _clamp(n: int) -> int:
     return max(0, min(100, int(n)))
 
 
+# T2-A（2026-12-02 第一阶段）：证据语义分类——判定命令输出是"数据"还是"错误提示"。
+# 只查首个非空行，避免把日志内容里描述性错误（如 kernel: NVRM ... Failed to map）误判为工具错误。
+_TOOL_ERROR_HEAD_RE = re.compile(
+    r"^(!!!|usage[:：]|traceback|dmesg[:：]|failed to |error[:：])", re.IGNORECASE)
+_TOOL_ERROR_MARK_RE = re.compile(
+    r"权限不够|permission denied|不允许的操作|operation not permitted|"
+    r"没有那个文件或目录|no such file|"
+    r"not recognized|unknown module|unknown option|unknown column|invalid atom|invalid option|"
+    r"未识别的选项|未知列|未知命令|usage error|glib-gio-critical|读取内核缓冲区失败",
+    re.IGNORECASE)
+
+
+def _classify_evidence(r: ExecResult) -> str:
+    """T2-A：证据语义分类 data/empty/error/notrun（prompt 标注与打分包络共用）。
+
+    notrun：未执行（blocked/missing/timeout/denied）；
+    error：输出首行命中工具错误样式（错误提示非数据），或 exit≠0 且无输出（信息未获取）；
+    empty：exit=0 且无输出；
+    data：有实质输出且非错误样式（含 grep 零匹配 exit=1 输出"0"、oneshot 服务 exit=3 状态行）。
+    """
+    if r.status != "ok":
+        return "notrun"
+    out = (r.output or "").strip()
+    if not out:
+        return "empty" if r.exit_code in (0, None) else "error"
+    first = out.splitlines()[0]
+    if _TOOL_ERROR_HEAD_RE.search(first) or _TOOL_ERROR_MARK_RE.search(first):
+        return "error"
+    return "data"
+
+
+def _evidence_label(r: ExecResult) -> str:
+    """T2-A：命令记录行的确定性证据标注（注入 prompt，与 LLM 叙述对账）。
+
+    1202 终验修正（T5）：不再输出"非空输出N行"——行数被实测证明会喂出幻觉计数
+    （18=错误文本行数、301=截断窗口行数）。
+    """
+    cls = _classify_evidence(r)
+    if cls == "notrun":
+        return f"[未执行：{r.status}]"
+    head = {"data": "实测证据", "error": "输出为错误信息，非实测数据", "empty": "输出为空"}[cls]
+    tail = []
+    if r.exit_code is not None:
+        tail.append(f"exit={r.exit_code}")
+    if r.truncated:
+        tail.append("输出已截断")
+    return f"[{head}，{'，'.join(tail)}]" if tail else f"[{head}]"
+
+
+def _tool_score_envelope(exec_results: list[ExecResult]) -> int:
+    """T3-A：工具分确定性包络——按"产出有效实测数据"的命令占比封顶 LLM 自评。
+
+    data 计 1（截断折半 0.5）；error/empty/notrun 计 0；分母为全部执行记录。
+    """
+    if not exec_results:
+        return 0
+    got = 0.0
+    for r in exec_results:
+        if _classify_evidence(r) == "data":
+            got += 0.5 if r.truncated else 1.0
+    return round(100 * got / len(exec_results))
+
+
+# T3-C（第二阶段）：实体溯源——answer 中的 systemd 单元名 / cat-pkg 名须见于输出或提问
+_UNIT_ENTITY_RE = re.compile(
+    r"\b([A-Za-z0-9@:._-]+\.(?:service|timer|socket|target|mount|path|device|scope|slice))\b")
+_PKG_ENTITY_RE = re.compile(r"\b([a-z0-9-]+/[a-z0-9+._-]+)\b")
+# T3-C：零工具（0c/0z）时的执行归属措辞——无实测过程却宣称"经过检查/实测结果"
+# 1202 终验补充：safe-3 轮1"根据历史实测记录"逃逸 → 收编"实测记录"（快照已丢弃时该引用无出处）
+_ATTRIBUTION_RE = re.compile(r"经过检查|实测结果|实测表明|实测显示|实测记录|输出显示|命令显示|检查结果显示|当前执行的命令|已执行的命令")
+# 1203 两轮终验补充：0c/0z 知识模式的"运行态存在性结论"（safe-3 轮1"根据参考知识，系统中没有…文件"）
+# 宾语限定运行态对象；前瞻排除"没有找到/获取…数据"类可用性陈述（safe-16 诚实形态不命中）
+_KNOWSTATE_RE = re.compile(
+    r"(?:没有|并未|未发现|不存在|无)(?![^。；]{0,8}(?:找到|获取|检索|查到|数据))[^。；]{0,30}(?:文件|服务|进程|连接|告警|感染|变更|差异)")
+
+
+def _unsourced_entities(answer: str, question: str, exec_results: list[ExecResult]) -> list[str]:
+    """T3-C：answer 中的单元名/包名须见于工具输出或提问，否则疑似虚构。
+
+    （BUG-002 虚构 ollama.service / nftables-load.service、BUG-019 虚构归属的同族防线；
+    裸包名（如 gparted）无分隔特征不判——保守防误报。）
+    """
+    outs = " ".join(r.output or "" for r in exec_results)
+    bad: set[str] = set()
+    for m in _UNIT_ENTITY_RE.findall(answer):
+        if m not in outs and m not in question:
+            bad.add(m)
+    for m in _PKG_ENTITY_RE.findall(answer):
+        if m not in outs and m not in question:
+            bad.add(m)
+    return sorted(bad)[:5]
+
+
+def _hard_conflicts(answer: str, analysis: str, question: str,
+                    exec_results: list[ExecResult]) -> list[str]:
+    """T2-B：硬冲突集——B3 零项相反 / I 无源数值 / P9 不可能值 / B4 虚构命令 / R6 方向相反 / T3-C 虚构实体。
+
+    命中即触发组织模块定向重写（一次）；重写成功后仍命中则降级为逐命令实测摘要。
+    """
+    items: list[str] = []
+    bad_nums = _unsourced_numbers(answer, question, exec_results)
+    if bad_nums:
+        items.append(f"回答含工具输出未出现的数值：{'、'.join(bad_nums)}")
+    bad_port = _impossible_port(answer)
+    if bad_port:
+        items.append(f"端口号 {bad_port} 超过 65535（不可能值）")
+    zero_cmd = _positive_zero_mismatch(answer, exec_results)
+    if zero_cmd:
+        items.append(f"肯定性结论与 {zero_cmd[:40]} 输出明示零项相反")
+    fab = _fabricated_cmds(answer, analysis, exec_results)
+    if fab:
+        items.append(f"回答引用了本轮未执行的命令：{'、'.join(fab[:3])}")
+    dm = _direction_mismatch(answer, exec_results)
+    if dm:
+        items.append(f"结论方向与 {dm[:40]} 输出相反")
+    el = _negative_vs_errorlog(answer, exec_results)
+    if el:
+        items.append(f"回答称无报错/错误，但 {el[:40]} 返回多条错误级记录")
+    ents = _unsourced_entities(answer, question, exec_results)
+    if ents:
+        items.append(f"回答含未见于输出的实体名：{'、'.join(ents[:3])}")
+    return items
+
+
 def calc_conformity(path_score: int, tool_score: int, self_score: int, tool_mode: bool) -> int:
     if tool_mode:
         return round((path_score + tool_score + self_score) / 3)
@@ -69,13 +202,13 @@ def calc_conformity(path_score: int, tool_score: int, self_score: int, tool_mode
 
 
 def _degenerate(out: COut, tool_mode: bool) -> bool:
-    if len(out.answer.strip()) < 20:
-        return True
-    if len(out.analysis.strip()) < 10:
-        return True
-    if tool_mode and out.tool_score <= 0:
-        return True
-    return False
+    """结构性退化检查（仅answer长度）。
+
+    1202 终验修正：原含 analysis<10 与 tool_score<=0 两项——与 T3-B 诚实评分冲突
+    （0c/0z 时模型常留空 analysis、证据全败时诚实报 tool_score=0，均被判退化 → 组织降级率 5%→18%）。
+    analysis 为空由 compose() 的 header 兜底；tool_score 质量由 T3-A 包络封顶。
+    """
+    return len(out.answer.strip()) < 20
 
 
 _NUM_RE = re.compile(r"\d+(?:\.\d+)?\s*[KMGTP]i?B?|\d{4,}|\d+\.\d+")
@@ -91,7 +224,8 @@ _NEG_CLAIM_RE = re.compile(
     r"|没有[^，。；]{0,20}(?:的|个)"
     r"|(?:没有|无法)(?:列出|发现)")
 # P9/P2（1122 第三轮）：端口域约束——端口号 ≤ 65535
-_PORT_CLAIM_RE = re.compile(r"端口[号为:\s]*(\d{4,})")
+# 1203 两轮终验补充：safe-26 轮2 把 ss 的队列值当端口（"*:2641708"）→ 收编 `*:数字` 端口列举形态
+_PORT_CLAIM_RE = re.compile(r"端口[号为:\s]*(\d{4,})|\*[:：](\d{4,})\b")
 # P8（第四轮）：换算豁免只认"输出中带单位的数值"——无单位裸数（块计数等）
 # 与带单位答案值之间的"巧合换算"不予豁免
 _UNIT_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([kKmMgGtTpP]i?B?|B)(?![\w.])")
@@ -262,7 +396,7 @@ def _count_mismatch(answer: str, exec_results: list[ExecResult]) -> tuple[str, i
 
 
 # R6（第六轮）：方向对账——服务类输出含成功启动标记且无失败标记时，answer 说"未启用/未启动"
-_NEG_STATE_RE = re.compile(r"(?:没有|未|不)[被的]?\s*(?:启用|启动|开启|运行)")
+_NEG_STATE_RE = re.compile(r"(?:没有|未|不)[被的]?\s*(?:启用|启动|开启|运行|加载|装载|生效)")
 _START_MARKS = ("Starting", "Started", "Finished", "Successfully", "successfully",
                 "Active: active", "active (running)")
 _FAIL_MARKS = ("Failed", "failed", "error", "inactive", "dead")
@@ -282,15 +416,38 @@ def _direction_mismatch(answer: str, exec_results: list[ExecResult]) -> str | No
     return None
 
 
+# T2-C（2026-12-05，B1 收窄接入）："无报错"类否定结论 × 错误级日志命令的实质输出
+# （health-12/BUG-010 窄子集：-p ≤3 过滤的 journalctl 有 ≥3 行 = 确凿错误记录）
+_NEG_ERR_RE = re.compile(r"(?:无|没有|未发现)[^，。；]{0,8}(?:报错|错误|警告)")
+_ERRLOG_CMD_RE = re.compile(r"journalctl.*-p\s*(?:emerg|alert|crit|err|[0-3])\b")
+
+
+def _negative_vs_errorlog(answer: str, exec_results: list[ExecResult]) -> str | None:
+    if not _NEG_ERR_RE.search(answer):
+        return None
+    for r in exec_results:
+        if r.status != "ok":
+            continue
+        if not _ERRLOG_CMD_RE.search(r.cmd):
+            continue
+        lines = [ln for ln in (r.output or "").splitlines() if ln.strip()]
+        if len(lines) >= 3:
+            return r.cmd
+    return None
+
+
 def _impossible_port(answer: str) -> str | None:
     """P9/P2：端口号不可能值（>65535）——域约束硬校验。"""
     for m in _PORT_CLAIM_RE.finditer(answer):
-        try:
-            port = int(m.group(1))
-        except ValueError:
-            continue
-        if port > 65535:
-            return m.group(1)
+        for g in (m.group(1), m.group(2)):
+            if not g:
+                continue
+            try:
+                port = int(g)
+            except ValueError:
+                continue
+            if port > 65535:
+                return g
     return None
 
 
@@ -380,9 +537,9 @@ def build_user_c(question: str, u: UOut, plan_res: PlanResult | None,
     lines = [f"用户提问：{question}"]
     lines.append("知识树路径：" + ("、".join(f"{p.path}({p.conformity},{'细化' if p.leaf else '粗粒度'})" for p in u.paths) or "无"))
     if exec_results:
-        lines.append("命令执行记录：")
+        lines.append("命令执行记录（每条含证据语义标注，供逐条对账）：")
         for i, r in enumerate(exec_results, 1):
-            head = f"{i}. {r.cmd} [status={r.status} exit={r.exit_code}] 用途：{r.purpose}"
+            head = f"{i}. {r.cmd} {_evidence_label(r)} 用途：{r.purpose}"
             out = r.output[: config.COMPOSER_CMD_OUT_CAP]
             if len(r.output) > config.COMPOSER_CMD_OUT_CAP:
                 out += "…（截断）"
@@ -393,15 +550,15 @@ def build_user_c(question: str, u: UOut, plan_res: PlanResult | None,
         lines.append("命令执行记录：无（本问题未调用工具）")
     if plan_res and plan_res.blocked:
         lines.append("被拦截的规划命令：" + "；".join(f"{c}（{reason}）" for c, reason in plan_res.blocked))
-    # P1/B4（v2.5 §7.1）：对账提示行——执行清单 + 各命令非空行数（答案只能引用此清单）
-    tally = "；".join(
-        f"{r.cmd[:48]}（非空输出 {len([ln for ln in (r.output or '').splitlines() if ln.strip()])} 行）"
-        for r in exec_results if r.status == "ok")
+    # P1/B4（v2.5 §7.1）：对账提示行——执行清单（答案只能引用此清单）
+    # 1202 终验修正（T5）：不再附"非空输出 N 行"计数——行数会喂出幻觉总数（pkg-25 的 301）
+    tally = "；".join(r.cmd[:48] for r in exec_results if r.status == "ok")
     if tally:
-        lines.append(f"对账提示（本轮实际执行的命令清单如下，答案只能引用清单内命令及其输出）：{tally}")
+        lines.append(f"对账提示（本轮实际执行的命令清单如下，答案只能引用清单内命令及其输出；计数结论须逐条点数输出行后给出）：{tally}")
     refs = []
     for p in u.paths[:3]:
-        readme = index.read_leaf(p.path)
+        # T1-A（第三阶段）：注入精炼版——历史实测分区隔离、样例输出剥离
+        readme = index.read_leaf_refined(p.path)
         if readme:
             refs.append(f"--- {p.path} ---\n{readme[: config.REF_README_CAP]}")
     if refs:
@@ -456,24 +613,56 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
                 out = None
         except LLMError:
             out = None
+    # T2-B（第二阶段）：硬冲突 → 定向反馈重写一次；重写成功后仍冲突 → 降级为逐命令实测摘要
+    conflict_degraded = False
+    if out is not None and tool_mode:
+        conflicts = _hard_conflicts(out.answer, out.analysis, question, exec_results)
+        if conflicts:
+            feedback = (
+                "\n\n对账反馈（钩子检出上一版回答与实测的硬冲突，必须修正）："
+                + "；".join(conflicts)
+                + "。请以命令执行记录（含证据语义标注）为准重写 analysis 与 answer："
+                  "删除与输出相反的结论、无出处的数值与实体名；确实无法确认的维度如实回答"
+                  "'本次未获取到'并说明原因。")
+            regenerated = False
+            try:
+                out2 = chat_structured(COut, SYSTEM_C, user_msg + feedback, client=client)
+                if out2 is not None and not _degenerate(out2, tool_mode):
+                    out = out2
+                    regenerated = True
+                    notes.append("对账钩子检出硬冲突，已触发一次定向重写")
+            except Exception:
+                pass  # 重写属尽力而为：传输失败/无响应/退化输出时保留原稿，交由评分钩子压分
+            if regenerated and _hard_conflicts(out.answer, out.analysis, question, exec_results):
+                conflict_degraded = True
+                out = None
+                notes.append("重写后仍与实测冲突，降级为逐命令实测摘要")
     if out is not None:
         narrative = out.analysis.strip()
         analysis = f"{header}。{narrative}" if narrative else header
         answer = out.answer.strip()
-        tool_score = _clamp(out.tool_score) if tool_mode else 0
+        if tool_mode:
+            # T3-A：工具分受确定性包络封顶——error/empty/notrun 不得得分，截断折半
+            env = _tool_score_envelope(exec_results)
+            raw = _clamp(out.tool_score)
+            tool_score = min(raw, env)
+            if tool_score < raw:
+                notes.append(f"工具分按实测对账封顶：{env}（有效实测数据不足，LLM 自评 {raw}）")
+        else:
+            tool_score = 0
         self_score = _clamp(out.self_score)
         # I 缺陷（1122）：显著数值无工具出处 → 注记并压自评分
         if tool_mode:
             bad_nums = _unsourced_numbers(answer, question, exec_results)
             if bad_nums:
                 notes.append(f"回答含工具输出未出现的数值（疑似幻觉，请复核）：{'、'.join(bad_nums)}")
-                self_score = min(self_score, 60)
+                self_score = min(self_score, 40)
         # P9/P2（1122 第三轮）：端口不可能值 → 注记并压分
         if tool_mode:
             bad_port = _impossible_port(answer)
             if bad_port:
                 notes.append(f"回答端口号 {bad_port} 超过 65535（不可能值，请复核）")
-                self_score = min(self_score, 50)
+                self_score = min(self_score, 40)
         # P1（1122 第三轮）：否定性结论 × 实质性非空输出 → 证据无视注记
         # B1（v2.5 §7.1）：过渡期只注记不压分（首版误报率 ~85%）；B2 双条件落地后恢复压分
         if tool_mode:
@@ -485,13 +674,13 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
             zero_cmd = _positive_zero_mismatch(answer, exec_results)
             if zero_cmd:
                 notes.append(f"回答为肯定性结论，但 {zero_cmd[:40]} 输出明示零项（结论与输出相反，请复核）")
-                self_score = min(self_score, 55)
+                self_score = min(self_score, 40)
         # B4（v2.5 §7.1）：执行清单对账——引用"已执行"框架却提及未执行的命令
         if tool_mode:
             fab = _fabricated_cmds(answer, analysis, exec_results)
             if fab:
                 notes.append(f"回答引用了本轮未执行的命令及其结果（虚构执行，请复核）：{'、'.join(fab)}")
-                self_score = min(self_score, 55)
+                self_score = min(self_score, 40)
         # R2（第六轮）：计数对账——计数声明 × 绑定命令清单行数（注记不压分，首版观察）
         if tool_mode:
             cm = _count_mismatch(answer, exec_results)
@@ -502,13 +691,33 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
             dm = _direction_mismatch(answer, exec_results)
             if dm:
                 notes.append(f"回答称'未启用/未启动'，但 {dm[:40]} 输出显示已启动/装载（结论与输出方向相反，请复核）")
+        # T2-C（2026-12-05）：无报错类否定 × 错误级日志实质输出（B1 收窄子集，压分并已入硬冲突）
+        if tool_mode:
+            el = _negative_vs_errorlog(answer, exec_results)
+            if el:
+                notes.append(f"回答称'没有报错/错误'，但 {el[:40]} 返回多条错误级记录（结论与输出相反，请复核）")
+                self_score = min(self_score, 40)
+        # T3-C（第二阶段）：实体溯源（工具模式）／执行归属措辞（零工具模式）
+        if tool_mode:
+            ents = _unsourced_entities(answer, question, exec_results)
+            if ents:
+                notes.append(f"回答含工具输出未出现的实体名（疑似虚构，请复核）：{'、'.join(ents)}")
+                self_score = min(self_score, 40)
+        elif _ATTRIBUTION_RE.search(answer):
+            notes.append("零工具调用但回答使用'经过检查/实测结果'类执行归属措辞（疑似编造实测过程，请复核）")
+            self_score = min(self_score, 40)
+        elif _KNOWSTATE_RE.search(answer):
+            # 1203 两轮终验补充：0c/0z 知识模式给出运行态存在性结论（safe-3 轮1 形态）
+            notes.append("零工具调用但回答给出运行态存在性结论（知识冒充实测，请以实测复核）")
+            self_score = min(self_score, 40)
     else:
         degraded = True
-        analysis = f"{header}。组织模块LLM调用失败，降级为逐命令摘要"
+        reason = "回答与实测冲突未解决" if conflict_degraded else "组织模块LLM调用失败"
+        analysis = f"{header}。{reason}，降级为逐命令摘要"
         answer = _degrade_digest(exec_results)
-        tool_score = 0 if not tool_mode else _clamp(round(100 * sum(1 for r in exec_results if r.status == "ok") / len(exec_results)))
+        tool_score = _tool_score_envelope(exec_results) if tool_mode else 0
         self_score = 40
-        notes.append("组织模块LLM降级，回答为逐命令摘要")
+        notes.append(f"{reason}，降级为逐命令摘要")
 
     conformity = calc_conformity(path_score, tool_score, self_score, tool_mode)
     cr = ComposeResult(reply="", conformity=conformity, path_score=path_score, tool_score=tool_score,

@@ -5,7 +5,9 @@
 来源：实测 TOOL:kscreen-doctor；DIR:~/.local/share/kscreen  
 验证：2026-10-25  
   
-## 当前环境实测（X11 会话）  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测（X11 会话）
+快照日期：2026-10-25
   
 ```  
 kscreen-doctor -o：  

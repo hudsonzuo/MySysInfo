@@ -5,7 +5,8 @@
 来源：实测 FILE:/proc/sys/kernel/{panic,panic_on_oops,sysrq}；TOOL:journalctl --list-boots, coredumpctl  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 | 项 | 值 | 含义 |  
 |---|---|---|  

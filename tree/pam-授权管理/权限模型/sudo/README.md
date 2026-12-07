@@ -5,7 +5,8 @@
 来源：实测 TOOL:sudo -l, visudo；FILE:/etc/sudoers, /etc/sudoers.d/；DIR:/etc/pam.d/sudo, sudo-i  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - aing ∈ **wheel**（Gentoo 默认 sudoers 含 `%wheel ALL=(ALL:ALL) ALL`）→ 全量命令资格  
 - /etc/pam.d/sudo、sudo-i：认证栈复用 system-auth（改密、账户、会话），无 password 段  

@@ -5,7 +5,8 @@
 来源：实测 TOOL:tail, grep, stat, uname, readlink；FILE:/var/log/emerge.log
 验证：2026-11-22
 
-## 当前环境实测
+## 历史实测（快照，勿作现状）
+快照日期：2026-11-22
 
 | 项 | 实测 | 判读 |
 |---|---|---|

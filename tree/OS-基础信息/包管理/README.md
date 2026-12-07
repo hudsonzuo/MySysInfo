@@ -5,7 +5,9 @@
 来源：实测 FILE:/etc/portage/*, DIR:/var/db/pkg/, TOOL:emerge --info, TOOL:eselect  
 验证：2026-10-24（2026-10-25 复核）  
   
-## 本机概要（实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机概要（实测）
+快照日期：2026-10-24
   
 - portage + ebuild；主仓库 gentoo @ /var/db/repos/gentoo，sync=**rsync.cn.gentoo.org**（官方 CN 镜像；Manifest 校验 + openpgp 签名全开），distfiles=**清华 TUNA**（GENTOO_MIRRORS）；无第三方 repo（eselect-repo.conf 空）  
 - profile：`default/linux/amd64/23.0/desktop/plasma/systemd`——/etc/portage/make.profile 为**符号链接**直指仓库内 profiles/ 树  

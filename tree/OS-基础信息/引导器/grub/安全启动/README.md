@@ -21,7 +21,8 @@
 - sbat：shim/grub/内核 EFI stub 内嵌代际元数据；固件 dbx 撤销最低代际以下全部旧版  
 - 教训：grub 方案的信任锚落在"grub 二进制签名"，配置文件不受保护 → UKI 方案（cmdline 一并打包签名）天生免疫此类问题  
   
-## 本机判定  
+## 历史实测（快照，勿作现状）
+> 原分区：本机判定
   
 - 本机 shim 服务对象是 systemd-boot（见 [systemd-boot/安全启动/](../../../systemd-boot/安全启动/)），与 grub 无关  
 - 若未来切回 grub 并开 SB：grub-install 后对 grubx64.efi 自签 + MOK 注册；密钥注册/固件侧步骤同 sbctl 三步路径  

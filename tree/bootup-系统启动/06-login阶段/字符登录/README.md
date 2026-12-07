@@ -5,7 +5,8 @@
 来源：实测 TOOL:systemctl；FILE:/etc/login.defs, /etc/profile, DIR:/etc/profile.d  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - **getty@tty1.service 运行中**（tty1，Ctrl+Alt+F1 可达；tty2 被 sddm 图形会话占用）  
 - login.defs 关键项（grep 实测）：`FAIL_DELAY=3`（失败延时 3s）、`LOGIN_TIMEOUT=60`、`ENV_PATH/ENV_SUPATH`（基础 PATH）  

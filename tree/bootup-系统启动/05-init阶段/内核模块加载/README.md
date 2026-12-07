@@ -5,14 +5,19 @@
 来源：实测 DIR:/etc/modules-load.d, /run/modules-load.d, /usr/lib/modules-load.d, /etc/modprobe.d；TOOL:lsmod  
 验证：2026-10-25  
   
-## 当前环境实测  
-  
-- **modules-load.d 三处（/etc、/run、/usr/lib）均为空** → 无强制加载清单，模块全靠 udev 按需（modalias）加载  
-- 已加载：123 个模块（lsmod）  
-- /etc/modprobe.d/ 实测三件：  
-  - `nvidia.conf` — blacklist nouveau/nova_core；nvidia 参数（NVreg_UseKernelSuspendNotifiers=1、DeviceFile* 权限组）；alias char-major-195 → nvidia  
-  - `ppp.conf`、`tuned.conf`  
-- 服务：systemd-modules-load.service  
+## 历史实测（快照，勿作现状）
+
+快照日期：2026-10-25
+再验证命令：ls /etc/modules-load.d /run/modules-load.d /usr/lib/modules-load.d
+再验证命令：lsmod
+再验证命令：ls /etc/modprobe.d
+
+- 快照当时：modules-load.d 三处（/etc、/run、/usr/lib）均为空 → 无强制加载清单，模块全靠 udev 按需（modalias）加载
+- 快照当时已加载 123 个模块（lsmod）
+- /etc/modprobe.d/ 快照当时三件：
+  - `nvidia.conf` — blacklist nouveau/nova_core；nvidia 参数（NVreg_UseKernelSuspendNotifiers=1、DeviceFile* 权限组）；alias char-major-195 → nvidia
+  - `ppp.conf`、`tuned.conf`
+- 服务：systemd-modules-load.service
   
 ## 通用知识  
   
@@ -24,6 +29,8 @@
 ## 调查方法  
   
 - `journalctl -b -u systemd-modules-load.service`（加载失败明示）  
+- `ls /etc/modules-load.d /run/modules-load.d /usr/lib/modules-load.d`（强制加载清单——空=无强制加载）  
+- `lsmod`（当前已加载模块清单）  
 - `modprobe -c | grep <mod>`（生效配置）；`modprobe --show-depends <mod>`  
 - 参数实际值：`/sys/module/<mod>/parameters/`；黑名单核查：`modprobe --showconfig`  
   

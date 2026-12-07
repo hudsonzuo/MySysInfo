@@ -6,7 +6,8 @@
   
 内核被加载后的自身启动形态（加载链见 bootup/bootloader阶段）。  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - cmdline：`quiet splash systemd.machine_id=39a471c9…`（安静模式+横幅+machine_id 直传）  
 - 抢占模型：PREEMPT_DYNAMIC=y（启动时可调，默认 full）  

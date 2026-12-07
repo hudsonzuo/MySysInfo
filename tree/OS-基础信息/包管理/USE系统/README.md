@@ -8,7 +8,9 @@
   
 profile 基线（23.0/plasma/systemd 预置）→ make.conf 全局增量 → **package.use 逐包覆盖**（目录内按文件名排序，后覆盖前）  
   
-## 本机实测（package.use/ 5 文件，00 前缀=排序占位）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机实测（package.use/ 5 文件，00 前缀=排序占位）
+快照日期：2026-10-25
   
 - make.conf 全局增量仅 `modules-sign secureboot dist-kernel markdown cuda torch`——桌面全家（plasma/systemd/wayland/pipewire/nvidia…）由 **profile 预置**（逐变量详表 → [包管理配置/](../包管理配置/)）  
   

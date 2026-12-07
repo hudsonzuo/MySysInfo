@@ -12,7 +12,8 @@
 | mask | package.mask / package.unmask | 强制禁用/解禁；上游 profiles/package.mask 是仓库侧屏蔽（移除中/漏洞/licence 变更） |  
 | LICENSE | package.license | 许可证白名单，未列入的需交互确认或拒绝 |  
   
-## 本机实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - **accept_keywords**（3 文件，全部 ~amd64）：  
   - apps：neovim/luv、terraform、rustup、shellcheck、**haskell 全家**（dev-haskell/*、ghc、cablo…共 20+ 行）  

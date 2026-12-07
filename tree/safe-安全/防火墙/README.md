@@ -5,9 +5,13 @@
 来源：实测（状态详见本体节点）  
 验证：2026-10-26  
   
-## 现状一行  
-  
-- 规则开机已装载（nftables-load 实证）；**内容尚未核实**——第一步先做核实  
+## 历史实测（快照，勿作现状）
+
+快照日期：2026-10-26
+再验证命令：journalctl -b -u nftables-load
+再验证命令：systemctl status nftables-load
+
+- 快照当时：规则开机已装载（nftables-load 实证）；内容未核实
   
 ## 核实 SOP（待办，5 分钟）  
   
@@ -30,7 +34,7 @@ table inet filter {
     ct state established,related accept               # 回程放行  
     iif "lo" accept                                    # 回环保留  
     ip protocol icmp accept                            # ping 诊断  
-    tcp dport { 22 } drop                              # 本机无 sshd，显式拒绝更稳  
+    tcp dport { 22 } drop                              # 显式拒绝（放行清单按本机实际服务调整）  
     # 需要对外服务时再逐条加，加一条答一条"为什么"  
   }  
 }  

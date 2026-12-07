@@ -5,7 +5,8 @@
 来源：实测 TOOL:ip, nmcli；FILE:/etc/resolv.conf  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 ```  
 $ ip -br addr / ip route  
@@ -32,7 +33,9 @@ default via 192.168.1.1 dev wlo1 proto dhcp metric 600
 - `ip -br a` / `ip r`；`nmcli device status` / `nmcli -f ... dev wifi list`  
 - DNS 链路：resolv.conf 内容 + 上游可达（→ 通达检查/）  
 
-## 网络类内核参数（2026-11-22 实测）
+## 历史实测（快照，勿作现状）
+> 原分区：网络类内核参数（2026-11-22 实测）
+快照日期：2026-11-22
 
 提问"某网络参数当前生效值"时：sysctl 点键与 /proc 路径双口径，点键报错时改文件路径。
 

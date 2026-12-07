@@ -9,7 +9,9 @@
 - 运行时参数树 DIR:/proc/sys，TOOL:sysctl 读写  
 - **持久化**：sysctl.d 目录（/etc 优先于 /run、/usr/lib）；本机 /etc/sysctl.d 不存在 → 仅包自带 /usr/lib/sysctl.d（60-gentoo.conf: kernel.sysrq=1）  
   
-## 当前环境实测快照（2026-10-24）  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测快照（2026-10-24）
+快照日期：2026-10-24
   
 | 变量 | 值 | 来源与备注 |  
 |---|---|---|  

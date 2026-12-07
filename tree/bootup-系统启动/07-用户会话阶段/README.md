@@ -5,7 +5,8 @@
 来源：实测 TOOL:loginctl, systemctl --user, wpctl, kscreen-doctor；DIR:~/.config/autostart, /etc/xdg/autostart  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 当前会话：aing@tty2（seat0，**Plasma X11**，sddm 拉起；Wayland 可选）  
 - 用户级 systemd：enabled 仅 3 项（pipewire-pulse×2、wireplumber），Linger=no  

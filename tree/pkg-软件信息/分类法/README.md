@@ -30,7 +30,9 @@
   
 高级用户另关注 CLI 工具与服务程序。  
   
-## 当前环境实测（抽样归类）  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测（抽样归类）
+快照日期：2026-10-25
   
 - 网络：firefox-esr、com.microsoft.Edge  
 - 多媒体：simplescreenrecorder、ffmpeg、mplayer  

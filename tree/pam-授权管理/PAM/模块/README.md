@@ -14,7 +14,9 @@
 5. **helper 程序**：需要 root 权限的操作交 helper（避免 setuid 全程提权）——本机 pam_unix → **/sbin/unix_chkpwd**  
 6. 每模块有手册：`man pam_env`、`man pam_env.conf`  
   
-## 本机在用模块清单（system-auth 及常见栈实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机在用模块清单（system-auth 及常见栈实测）
+快照日期：2026-10-25
   
 | 模块 | 阶段 | 职责 | 配置文件 |  
 |---|---|---|---|  

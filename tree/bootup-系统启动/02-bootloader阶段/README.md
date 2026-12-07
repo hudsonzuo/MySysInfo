@@ -5,7 +5,8 @@
 来源：实测 TOOL:bootctl；FILE:/proc/cmdline, /efi/loader/loader.conf（读需 root）  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 链条：shim（Boot0004）→ **systemd-boot 260.1**（`/efi/EFI/systemd/systemd-bootx64.efi`）→ UKI `39a471c9…-6.18.38-gentoo-dist.efi`  
 - 启动项由 systemd-boot **自动生成**（UKI Type#2，置于 `/efi/EFI/Linux/`），无手写条目  

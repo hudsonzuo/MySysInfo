@@ -5,7 +5,8 @@
 来源：实测 FILE:/efi/EFI/Linux/（UKI，读需 root）  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - **本机无独立 initramfs 文件**：内嵌于 UKI（`39a471c9…-6.18.38-gentoo-dist.efi`），由 dist-kernel ebuild 经 ukify 自动生成  
 - 因此本阶段无独立文件形态，知识与静态构成一并记录于 OS-基础信息/initramfs（内核端/用户端）  

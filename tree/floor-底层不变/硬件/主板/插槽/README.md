@@ -11,7 +11,8 @@
 - ata→盘映射：`readlink /sys/block/sdX`  
 - 物理槽位编号：/sys/bus/pci/slots/ 本机为空；权威需 root `dmidecode -t slot`（/sys/firmware/dmi/tables/DMI 为 0400）  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 | 槽/口 | 链路实测 |  
 |---|---|  

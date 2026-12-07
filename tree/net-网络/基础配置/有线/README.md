@@ -5,7 +5,8 @@
 来源：实测 TOOL:ip, ethtool；DIR:/sys/class/net/enp2s0/device/driver  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 ```  
 $ ip link show enp2s0  

@@ -4,7 +4,8 @@
 来源：实测 DIR:/boot/grub, DIR:/usr/lib/kernel/install.d/  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - /boot/grub/：grub.cfg（9006B，0600 root-only，2026-07-20）+ grub.cfg~ 备份 + themes/ 三主题（gentoo_frosted/glass/minimalist）  
 - **不是当前引导器**（UEFI BootOrder 走 systemd-boot），属 7 月初装系统时期的残留  

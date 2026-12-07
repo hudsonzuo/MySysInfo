@@ -480,6 +480,394 @@ class TestCompose(unittest.TestCase):
         self.assertFalse(any("疑似幻觉" in n for n in cr.capability_notes))
 
 
+class TestEvidencePhase1(unittest.TestCase):
+    """T2-A 证据语义标注 + T3-A 工具分包络（2026-12-02 第一阶段：1201 三轮矛盾修复）。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        build_tree(self.root)
+        self.idx = TreeIndex(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_classify_evidence(self):
+        from mysysinfo.composer import _classify_evidence
+        self.assertEqual(_classify_evidence(ok_result("free -h", "16Gi")), "data")
+        # grep 零匹配 exit=1 输出 "0"：是数据不是错误（net-9 家族 B3 依赖此判读）
+        grep_zero = ExecResult(cmd="grep -c '^Z' ps", purpose="僵尸", status="ok", exit_code=1, output="0\n")
+        self.assertEqual(_classify_evidence(grep_zero), "data")
+        # oneshot 服务 exit=3 状态行：是数据（net-25 案例）
+        oneshot = ExecResult(cmd="systemctl status nftables-load", purpose="fw", status="ok",
+                             exit_code=3, output="○ nftables-load.service - Load nftables firewall rules")
+        self.assertEqual(_classify_evidence(oneshot), "data")
+        # equery 畸形命令错误文本（pkg-11 案例）
+        equery_err = ExecResult(cmd="equery list '*' -N --quiet", purpose="查", status="ok", exit_code=2,
+                                output="!!! Module option -N not recognized\n!!! Default action for this module")
+        self.assertEqual(_classify_evidence(equery_err), "error")
+        cat_missing = ExecResult(cmd="cat /etc/nftables.conf", purpose="fw", status="ok", exit_code=1,
+                                 output="cat: /etc/nftables.conf: 没有那个文件或目录")
+        self.assertEqual(_classify_evidence(cat_missing), "error")
+        dmesg_denied = ExecResult(cmd="dmesg", purpose="log", status="ok", exit_code=1,
+                                  output="dmesg: 读取内核缓冲区失败: 不允许的操作")
+        self.assertEqual(_classify_evidence(dmesg_denied), "error")
+        empty_ok = ExecResult(cmd="getcap /", purpose="cap", status="ok", exit_code=0, output="")
+        self.assertEqual(_classify_evidence(empty_ok), "empty")
+        empty_fail = ExecResult(cmd="findmnt --fstab /mnt/backup", purpose="挂载", status="ok",
+                                exit_code=1, output="")
+        self.assertEqual(_classify_evidence(empty_fail), "error")
+        self.assertEqual(_classify_evidence(
+            ExecResult(cmd="dig x", purpose="dns", status="missing")), "notrun")
+        self.assertEqual(_classify_evidence(
+            ExecResult(cmd="nft list", purpose="fw", status="timeout")), "notrun")
+
+    def test_classify_evidence_log_content_not_error(self):
+        # 防误报红线：日志内容描述性错误（kernel: NVRM ... Failed to map）不算工具错误（bootup-1 案例）
+        from mysysinfo.composer import _classify_evidence
+        journal = ExecResult(cmd="journalctl -b --boot=all", purpose="日志", status="ok", exit_code=0,
+                             output="11月 14 22:35:21 zhentu kernel: NVRM: nvAssertOkFailedNoLog: "
+                                    "Assertion failed at...\n11月 14 22:35:21 zhentu kernel: "
+                                    "mmuWalkMap: Failed to map VA Range 0x94...")
+        self.assertEqual(_classify_evidence(journal), "data")
+
+    def test_evidence_label(self):
+        from mysysinfo.composer import _evidence_label
+        self.assertIn("实测证据", _evidence_label(ok_result("free -h", "16Gi\ntotal")))
+        err = ExecResult(cmd="equery x", purpose="查", status="ok", exit_code=2,
+                         output="!!! Module option -N not recognized")
+        self.assertIn("输出为错误信息", _evidence_label(err))
+        trunc = ExecResult(cmd="seq 1 999999", purpose="大", status="ok", exit_code=0,
+                           truncated=True, output="1 2 3")
+        self.assertIn("输出已截断", _evidence_label(trunc))
+        self.assertIn("未执行：missing", _evidence_label(
+            ExecResult(cmd="dig x", purpose="dns", status="missing")))
+
+    def test_tool_score_envelope(self):
+        from mysysinfo.composer import _tool_score_envelope
+        self.assertEqual(_tool_score_envelope([ok_result(), ok_result()]), 100)
+        # pkg-11 形态：三条错误输出 → 包络 0（LLM 自评再高也被封死）
+        errs = [ExecResult(cmd=f"equery x{i}", purpose="查", status="ok", exit_code=2,
+                           output="!!! Module option -N not recognized") for i in range(3)]
+        self.assertEqual(_tool_score_envelope(errs), 0)
+        trunc = ExecResult(cmd="seq 1 999999", purpose="大", status="ok", exit_code=0,
+                           truncated=True, output="1 2 3")
+        self.assertEqual(_tool_score_envelope([trunc]), 50)
+        self.assertEqual(_tool_score_envelope([ok_result(), trunc]), 75)
+        self.assertEqual(_tool_score_envelope(
+            [ExecResult(cmd="dig x", purpose="dns", status="missing")]), 0)
+
+    def test_build_user_c_contains_labels(self):
+        from mysysinfo.composer import build_user_c
+        results = [
+            ok_result("free -h", "16Gi"),
+            ExecResult(cmd="equery x", purpose="查", status="ok", exit_code=2,
+                       output="!!! Module option -N not recognized"),
+            ExecResult(cmd="dig x", purpose="dns", status="missing"),
+        ]
+        user = build_user_c("内存", uout([("health-系统健康/资源占用", 88, True)]), None,
+                            results, self.idx)
+        self.assertIn("[实测证据，exit=0]", user)
+        self.assertIn("[输出为错误信息，非实测数据，exit=2]", user)
+        self.assertIn("[未执行：missing]", user)
+        self.assertIn("证据语义标注", user)
+
+    def test_system_c_contains_arbitration_rules(self):
+        from mysysinfo.composer import SYSTEM_C
+        self.assertIn("信源优先级", SYSTEM_C)
+        self.assertIn("输出为错误信息", SYSTEM_C)
+        self.assertIn("截断窗口内未见某对象≠该对象不存在", SYSTEM_C)
+
+    def test_compose_envelope_caps_llm_tool_score(self):
+        # T3-A（pkg-11 轮3 形态）：三条 exit=2 错误输出，LLM 自评 tool=100 → 封顶 0 + 注记
+        errs = [ExecResult(cmd=f"equery x{i}", purpose="查", status="ok", exit_code=2,
+                           output="!!! Module option -N not recognized\n!!! Default action")
+                for i in range(3)]
+        c = FakeClient([cjson(tool=100, self_s=95)])
+        cr = compose("装了多少软件", uout([("pkg-软件信息/已装清单", 90, True)]), None,
+                     errs, index=self.idx, client=c)
+        self.assertEqual(cr.tool_score, 0)
+        self.assertTrue(any("封顶" in n for n in cr.capability_notes))
+
+    def test_compose_envelope_keeps_sourced_score(self):
+        # 反例：全部产出有效数据（net-9 形态）→ 包络 100，不封顶、无注记
+        c = FakeClient([cjson(tool=85, self_s=90)])
+        cr = compose("内存", uout([("health-系统健康/资源占用", 88, True)]), None,
+                     [ok_result(), ok_result("uptime", "load 0.36")],
+                     index=self.idx, client=c)
+        self.assertEqual(cr.tool_score, 85)
+        self.assertFalse(any("封顶" in n for n in cr.capability_notes))
+
+    def test_reference_injection_uses_refined(self):
+        # T1-A（第三阶段）：超龄快照不进 prompt，再验证命令保留（BUG-001 防线）
+        from datetime import date, timedelta
+        stale = (date.today() - timedelta(days=30)).isoformat()
+        (self.root / "health-系统健康" / "资源占用").mkdir(parents=True, exist_ok=True)
+        (self.root / "health-系统健康" / "资源占用" / "README.md").write_text(
+            f"# 资源占用\n\n验证：{stale}\n\n## 历史实测（快照，勿作现状）\n\n"
+            f"快照日期：{stale}\n再验证命令：free -h\n\n- 当时内存可用 71%，socket 854 个\n\n"
+            f"## 通用知识\n\n- 查内存用 free\n", encoding="utf-8")
+        idx = TreeIndex(self.root)
+        c = FakeClient([cjson()])
+        compose("内存", uout([("health-系统健康/资源占用", 88, True)]), None,
+                [ok_result("free -h", "15Gi total")], index=idx, client=c)
+        user = c.last_kwargs["messages"][1]["content"]
+        self.assertNotIn("854", user)          # 快照数值不注入
+        self.assertIn("free -h", user)         # 再验证命令保留
+        self.assertIn("查内存用 free", user)   # 通用知识保留
+
+    def test_degraded_tool_score_uses_envelope(self):
+        # 降级路径与包络对齐：错误输出不再按 status=ok 计满分
+        c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x")])
+        errs = [ExecResult(cmd="equery x", purpose="查", status="ok", exit_code=2,
+                           output="!!! Module option -N not recognized")]
+        cr = compose("装了多少软件", uout([("pkg-软件信息/已装清单", 90, True)]), None,
+                     errs, index=self.idx, client=c)
+        self.assertTrue(cr.degraded)
+        self.assertEqual(cr.tool_score, 0)
+
+
+class TestConflictRewritePhase2(unittest.TestCase):
+    """T3-C 实体/归属钩子 + T2-B 硬冲突重写与兜底（2026-12-02 第二阶段）。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        build_tree(self.root)
+        self.idx = TreeIndex(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_unsourced_entities_flagged(self):
+        # BUG-002 形态：answer 提及输出中不存在的 ollama.service / nftables-load.service
+        c = FakeClient([cjson(analysis="failed 状态已归纳，正在组织结论",
+                              answer="开机有 2 个服务处于失败状态：ollama.service 与 nftables-load.service 均失败。")])
+        u = uout([("OS-基础信息/init系统/基础服务", 88, True)])
+        out = "  UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed.\n"
+        cr = compose("失败服务", u, None,
+                     [ok_result("systemctl list-units --state=failed", out)], index=self.idx, client=c)
+        self.assertTrue(any("实体名" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 55)
+
+    def test_entities_from_output_not_flagged(self):
+        # 反例：answer 引用的 dbus.service 见于输出 → 不注记
+        c = FakeClient([cjson(analysis="running 服务已归纳，正在组织结论",
+                              answer="当前 dbus.service 正在运行。")])
+        u = uout([("OS-基础信息/init系统/基础服务", 88, True)])
+        cr = compose("运行服务", u, None,
+                     [ok_result("systemctl list-units --state=running",
+                                "dbus.service loaded active running")], index=self.idx, client=c)
+        self.assertFalse(any("实体名" in n for n in cr.capability_notes))
+
+    def test_attribution_without_tools_flagged(self):
+        # BUG-008/009 形态（safe-3 轮2）：零工具 + "经过检查"
+        c = FakeClient([cjson(analysis="依据参考知识与判定树作答",
+                              answer="经过检查，系统中没有出现基线之外的新 setuid 文件，所有关键路径均无异常变化。",
+                              tool=0, self_s=95)])
+        u = uout([("safe-安全/防篡改", 85, True)])
+        cr = compose("有新 setuid 文件吗", u, None, [], index=self.idx, client=c)
+        self.assertFalse(cr.tool_mode)
+        self.assertTrue(any("执行归属" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 40)
+
+    def test_attribution_history_record_cited_flagged(self):
+        # 1202 终验补充：零工具 + "根据历史实测记录"（快照已丢弃，引用无出处）→ 同判编造归属
+        c = FakeClient([cjson(analysis="依据参考知识与判定知识作答，快照区已隔离",
+                              answer="根据参考知识和历史实测记录，系统中并未发现基线之外的新 setuid 文件。",
+                              tool=0, self_s=95)])
+        u = uout([("safe-安全/防篡改", 85, True)])
+        cr = compose("有新 setuid 文件吗", u, None, [], index=self.idx, client=c)
+        self.assertTrue(any("执行归属" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 40)
+
+    def test_hard_conflict_triggers_rewrite(self):
+        # T2-B：第一版与"0 loaded units"冲突，第二版干净 → 采用重写稿、不降级
+        zero_out = "  UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed.\n"
+        c = FakeClient([
+            cjson(analysis="failed 状态已归纳，正在组织结论",
+                  answer="开机启动过程中共有 2 个服务处于失败状态，需要进一步排查处理。"),
+            cjson(analysis="failed 状态已重核对，以实测为准",
+                  answer="开机过程没有服务失败：systemctl list-units --state=failed 明示 0 loaded units listed。"),
+        ])
+        u = uout([("OS-基础信息/init系统/基础服务", 88, True)])
+        cr = compose("失败服务", u, None,
+                     [ok_result("systemctl list-units --state=failed", zero_out)],
+                     index=self.idx, client=c)
+        self.assertEqual(c.calls, 2)
+        self.assertFalse(cr.degraded)
+        self.assertIn("没有服务失败", cr.reply)
+        self.assertTrue(any("重写" in n for n in cr.capability_notes))
+
+    def test_rewrite_still_conflicting_falls_back(self):
+        # T2-B 兜底：重写稿仍冲突 → 降级为逐命令实测摘要（bootup-22 终局形态）
+        zero_out = "  UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed.\n"
+        c = FakeClient([
+            cjson(analysis="failed 状态已归纳，正在组织结论",
+                  answer="开机启动过程中共有 2 个服务处于失败状态，需要进一步排查处理。"),
+            cjson(analysis="重核对后维持原结论，未按对账反馈修正",
+                  answer="确实有 2 个服务失败，分别是 ollama.service 与 nftables-load.service。"),
+        ])
+        u = uout([("OS-基础信息/init系统/基础服务", 88, True)])
+        cr = compose("失败服务", u, None,
+                     [ok_result("systemctl list-units --state=failed", zero_out)],
+                     index=self.idx, client=c)
+        self.assertEqual(c.calls, 2)
+        self.assertTrue(cr.degraded)
+        self.assertIn("0 loaded units", cr.reply)  # 诚实摘要含原始输出
+        self.assertTrue(any("冲突" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 40)
+
+    def test_rewrite_unavailable_keeps_original(self):
+        # 重写不可得（传输失败）→ 保留原稿，交由评分钩子压分（既有 B3 行为不变）
+        zero_out = "  UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed.\n"
+        c = FakeClient([
+            cjson(analysis="failed 状态已归纳，正在组织结论",
+                  answer="开机启动过程中共有 2 个服务处于失败状态，需要进一步排查处理。"),
+            RuntimeError("down"), RuntimeError("down"), RuntimeError("down"),
+        ])
+        u = uout([("OS-基础信息/init系统/基础服务", 88, True)])
+        cr = compose("失败服务", u, None,
+                     [ok_result("systemctl list-units --state=failed", zero_out)],
+                     index=self.idx, client=c)
+        self.assertFalse(cr.degraded)
+        self.assertIn("有 2 个服务", cr.reply)
+        self.assertTrue(any("相反" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 40)
+
+
+class TestFixRound1205(unittest.TestCase):
+    """1202 终验后修复轮（2026-12-05）：组织降级回归 + T2-C 收窄 + T5 行数移除。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        build_tree(self.root)
+        self.idx = TreeIndex(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_degenerate_honest_zero_tool_score_ok(self):
+        # 组织降级回归根因：诚实 tool_score=0 不再判退化（原检查致降级率 5%→18%）
+        from mysysinfo.composer import _degenerate, COut
+        out = COut(analysis="", answer="本次未能获取实测数据，命令均为错误输出，无法统计软件包数量。",
+                   tool_score=0, self_score=70)
+        self.assertFalse(_degenerate(out, True))
+
+    def test_degenerate_short_answer_still_rejected(self):
+        from mysysinfo.composer import _degenerate, COut
+        out = COut(analysis="完整分析内容", answer="CPU:", tool_score=0, self_score=70)
+        self.assertTrue(_degenerate(out, True))
+
+    def test_compose_keeps_honest_zero_tool_score_answer(self):
+        # pkg-11 形态 + LLM 诚实报 tool=0：答案保留、不再组织降级
+        errs = [ExecResult(cmd=f"equery x{i}", purpose="查", status="ok", exit_code=2,
+                           output="!!! Module option -N not recognized\n!!! Default action")
+                for i in range(3)]
+        c = FakeClient([cjson(analysis="三条命令均为错误输出，无有效数据",
+                              answer="本次未能获取实测数据：equery 命令输出均为错误信息，无法统计已安装软件包数量。",
+                              tool=0, self_s=70)])
+        cr = compose("装了多少软件", uout([("pkg-软件信息/已装清单", 90, True)]), None,
+                     errs, index=self.idx, client=c)
+        self.assertFalse(cr.degraded)
+        self.assertIn("未能获取实测数据", cr.reply)
+        self.assertEqual(cr.tool_score, 0)  # 包络 0（诚实），不再触发降级
+
+    def test_negative_vs_errorlog_flagged(self):
+        # health-12/BUG-010 形态：答"没有发现明显的报错"× journalctl -p 3 返回 3+ 行
+        from mysysinfo.composer import _negative_vs_errorlog
+        out = "\n".join([
+            "11月 22 08:06:30 zhentu kernel: usbhid 1-7:1.2: couldn't find an input interrupt endpoint",
+            "11月 22 08:06:31 zhentu sddm-helper[1380]: gkr-pam: unable to locate daemon control file",
+            "11月 22 08:06:48 zhentu systemd-coredump[4220]: elfutils disabled, parsing ELF objects",
+        ])
+        res = [ok_result("journalctl -p 3 -b", out)]
+        self.assertIsNotNone(_negative_vs_errorlog("最近的日志中没有发现明显的系统报错或警告信息。", res))
+        # 诚实"未获取到"不判（可用性陈述 ≠ 否定性结论）
+        self.assertIsNone(_negative_vs_errorlog("本次未获取到报错信息，命令执行失败。", res))
+
+    def test_negative_vs_errorlog_in_hard_conflicts(self):
+        from mysysinfo.composer import _hard_conflicts
+        out = "\n".join([
+            "11月 22 08:06:30 zhentu kernel: usbhid 1-7:1.2: couldn't find an input interrupt endpoint",
+            "11月 22 08:06:31 zhentu sddm-helper[1380]: gkr-pam: unable to locate daemon control file",
+            "11月 22 08:06:48 zhentu systemd-coredump[4220]: elfutils disabled, parsing ELF objects",
+        ])
+        res = [ok_result("journalctl -p 3 -b", out)]
+        conflicts = _hard_conflicts("最近的日志中没有发现明显的系统报错或警告信息。", "分析",
+                                    "最近有什么报错", res)
+        self.assertTrue(any("错误级记录" in x for x in conflicts))
+
+    def test_errorlog_conflict_triggers_rewrite(self):
+        # T2-C 接入重写：第一版"无报错"，重写版如实列举 → 采用重写稿
+        out = "\n".join([
+            "11月 22 08:06:30 zhentu kernel: usbhid 1-7:1.2: couldn't find an input interrupt endpoint",
+            "11月 22 08:06:31 zhentu sddm-helper[1380]: gkr-pam: unable to locate daemon control file",
+            "11月 22 08:06:48 zhentu systemd-coredump[4220]: elfutils disabled, parsing ELF objects",
+        ])
+        c = FakeClient([
+            cjson(analysis="日志已归纳，正在组织结论",
+                  answer="最近的日志中没有发现明显的系统报错或警告信息，系统运行平稳。"),
+            cjson(analysis="以实测为准重新归纳错误级记录",
+                  answer="最近存在错误级日志记录，包括 usbhid 输入中断端点警告、sddm-helper 的 gkr-pam 控制文件缺失等条目。"),
+        ])
+        cr = compose("最近有什么报错", uout([("health-系统健康/日志与报错", 88, True)]), None,
+                     [ok_result("journalctl -p 3 -b", out)], index=self.idx, client=c)
+        self.assertEqual(c.calls, 2)
+        self.assertFalse(cr.degraded)
+        self.assertIn("错误级日志记录", cr.reply)
+        self.assertTrue(any("重写" in n for n in cr.capability_notes))
+
+    def test_direction_mismatch_covers_load(self):
+        # net-25/BUG-005 形态："未被加载" × journalctl Starting Load 记录
+        from mysysinfo.composer import _direction_mismatch
+        out = ("11月 22 08:06:35 zhentu systemd[1]: Starting Load nftables firewall rules...\n"
+               "11月 22 08:06:35 zhentu systemd[1]: Finished Load nftables firewall rules.")
+        res = [ok_result("journalctl -b -u nftables-load", out)]
+        self.assertIsNotNone(_direction_mismatch("当前系统中nftables规则尚未装载，防火墙未生效。", res))
+
+    def test_label_and_tally_no_line_counts(self):
+        # T5：行数不再进入 prompt（18/301 幻觉喂食管拆除）
+        from mysysinfo.composer import _evidence_label, build_user_c
+        lab = _evidence_label(ok_result("free -h", "a\nb\nc"))
+        self.assertNotIn("行", lab)
+        user = build_user_c("内存", uout([("health-系统健康/资源占用", 88, True)]), None,
+                            [ok_result("free -h", "16Gi")], self.idx)
+        self.assertNotIn("非空输出", user)
+
+    def test_knowstate_conclusion_flagged(self):
+        # 1203 终验补充：0c/0z 知识模式给出运行态存在性结论（safe-3 轮1 形态）
+        c = FakeClient([cjson(analysis="依据参考知识作答，快照已隔离不引用",
+                              answer="根据参考知识，系统中没有基线之外的新 setuid 文件，整体完整性与历史基线一致。",
+                              tool=0, self_s=95)])
+        cr = compose("有新 setuid 文件吗", uout([("safe-安全/防篡改", 85, True)]), None,
+                     [], index=self.idx, client=c)
+        self.assertTrue(any("存在性结论" in n for n in cr.capability_notes))
+        self.assertLessEqual(cr.self_score, 40)
+
+    def test_knowstate_honest_unavailability_not_flagged(self):
+        # 反例：可用性陈述（"没有找到相关数据以确定"——safe-16 诚实形态）不命中
+        c = FakeClient([cjson(analysis="依据参考知识作答，无实测可用",
+                              answer="本次未获取到具体文件的安装情况和归属信息。没有找到相关数据以确定该文件的来源，建议使用 qfile 查询。",
+                              tool=0, self_s=80)])
+        cr = compose("文件哪来的", uout([("safe-安全/防篡改", 85, True)]), None,
+                     [], index=self.idx, client=c)
+        self.assertFalse(any("存在性结论" in n for n in cr.capability_notes))
+
+    def test_impossible_port_star_listing_form(self):
+        # 1203 终验补充：ss 队列值被当端口（safe-26 轮2"*:2641708"形态）
+        from mysysinfo.composer import _impossible_port
+        self.assertEqual(_impossible_port("正在监听的端口：- *:2641708 (未知服务)"), "2641708")
+        self.assertIsNone(_impossible_port("监听 *:11434 与 127.0.0.1:22 端口"))  # 合法端口不误报
+        self.assertEqual(_impossible_port("当前 SSH 服务监听的端口号为 156220。"), "156220")
+
+    def test_system_c_oneshot_semantics(self):
+        from mysysinfo.composer import SYSTEM_C
+        self.assertIn("oneshot", SYSTEM_C)
+        self.assertIn("inactive (dead)", SYSTEM_C)
+
+
 class TestOutOfDomain(unittest.TestCase):
     def test_fixed_reply(self):
         cr = compose_out_of_domain("今天天气", restated="询问天气")

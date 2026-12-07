@@ -5,7 +5,8 @@
 来源：实测 TOOL:ss, nmap, nstat, ip；FILE:/etc/services  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 ### socket 全景（ss -s）  
   

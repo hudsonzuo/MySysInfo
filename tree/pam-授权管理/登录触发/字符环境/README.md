@@ -5,7 +5,8 @@
 来源：实测 FILE:/etc/pam.d/login, /etc/login.defs；TOOL:systemctl  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - pam.d/login 存在（引用 system-login 族），由 login 程序在 tty 认证时执行  
 - login.defs 相关：FAIL_DELAY=3（失败延时）、LOGIN_RETRIES=5、LOGIN_TIMEOUT=60  

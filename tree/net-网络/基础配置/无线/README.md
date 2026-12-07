@@ -5,7 +5,8 @@
 来源：实测 TOOL:nmcli, rfkill；FILE:/proc/net/wireless  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 - 关联：**CMCC-jtep**（wlo1，802-11-wireless，NM activated）→ 192.168.1.4  
 - 射频开关：rfkill 双节点 **phy0（WLAN）/ hci0（蓝牙）均未封锁** ✓  

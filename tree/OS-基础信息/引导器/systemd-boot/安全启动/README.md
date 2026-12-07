@@ -4,7 +4,9 @@
 来源：实测 TOOL:bootctl, efibootmgr, FILE:/sys/firmware/efi/efivars/, FILE:/etc/kernel/uki.conf, FILE:/etc/portage/make.conf  
 验证：2026-10-24  
   
-## 本机状态实测  
+## 历史实测（快照，勿作现状）
+> 原分区：本机状态实测
+快照日期：2026-10-24
   
 | 项 | 状态 |  
 |---|---|  

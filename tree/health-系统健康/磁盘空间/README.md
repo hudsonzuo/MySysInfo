@@ -9,13 +9,15 @@
   
 ```  
 df -h                                  # 总体水位  
+df -i -h                               # inode 水位（文件数耗尽而空间未满的场景）  
 du -sh /var/{log,cache} $HOME/.cache   # 局部调查  
 du -sh /var/tmp /tmp                   # portage 编译临时区（PORTAGE_TMPDIR=/var/tmp）  
 journalctl --disk-usage                # journal 专项  
 du 大目录后 qfile <file> 反查归属       # → pkg/大小与归属  
 ```  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 | 位置 | 用量 | 备注 |  
 |---|---|---|  
@@ -34,3 +36,4 @@ du 大目录后 qfile <file> 反查归属       # → pkg/大小与归属
 ## 判定示例  
   
 - "磁盘又满了" → 本节点分层法；"删了能释放多少" → du 预估 + 归属反查  
+- "inode 使用率" → `df -i -h` 直读（IUse% 列；本机根分区约 10%，远低于空间使用率 73%——两者独立监测）  

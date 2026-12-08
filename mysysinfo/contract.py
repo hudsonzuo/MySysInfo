@@ -52,6 +52,9 @@ class CmdSeg(BaseModel):
         for a in v:
             if "\n" in a or "\r" in a:
                 raise ValueError("args 禁含换行")
+            # O6 缺陷（1122 第二轮）：LLM 输出可能夹带控制字符（如 \x08）逃逸静态检查
+            if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in a):
+                raise ValueError(f"args 禁含控制字符：{a!r}")
         return v
 
 

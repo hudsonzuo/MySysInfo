@@ -5,7 +5,8 @@
 来源：实测 TOOL:loginctl；FILE:/etc/systemd/logind.conf  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 当前会话（loginctl show-session 5）：  
   

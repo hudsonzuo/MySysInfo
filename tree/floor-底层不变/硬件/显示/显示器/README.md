@@ -4,7 +4,8 @@
 来源：实测 TOOL:kscreen-doctor, DIR:/sys/class/drm/card0-HDMI-A-1/  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 接口：RTX 3060 → **HDMI-A-1**（card0，DP-1/2/3 均 disconnected）  
 - EDID 能力上限：1920x1080@120Hz；当前生效 1920x1080@60  

@@ -4,7 +4,8 @@
 来源：实测 TOOL:free -h, FILE:/proc/meminfo  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 物理内存 16Gi（MemTotal 16174708 kB）  
 - **DIMM 布局（lshw root）**：4 槽，2 条七彩虹 **BA08G3200D4TP16 DDR4-3200 8GiB**（序列号同为 4F67C241），插在 Controller0-ChannelA-DIMM1 与 Controller1-ChannelA-DIMM1（**双通道**）；DIMM0 两槽空，可再扩 2 条  

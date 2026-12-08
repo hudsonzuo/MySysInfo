@@ -5,7 +5,8 @@
 来源：实测 FILE:/sys/kernel/security/lsm；FILE:/proc/config.gz  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - **SELinux、AppArmor 均未启用**：活动 LSM 列表 `lockdown,capability,landlock,yama,bpf,ima,evm` 不含二者  
 - 两者编译状况与基线 → OS-基础信息/内核/安全/访问控制  

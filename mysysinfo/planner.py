@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import os
 import re
 import shutil
 import sys
@@ -6,7 +7,7 @@ import sys
 from pydantic import BaseModel
 
 from . import config, ksources
-from .contract import Tool, import_tools
+from .contract import INTERACTIVE_BINS, Tool, import_tools
 from .executor import check_tool
 from .llm import LLMError, chat_structured, make_client
 from .treeindex import TreeIndex
@@ -19,6 +20,86 @@ def _dbg(msg: str) -> None:
 
 def _nospace(s: str) -> str:
     return re.sub(r"\s+", "", s)
+
+
+_VALUEISH = re.compile(r"[A-Za-z]{5,}")
+_ARG_SPLIT = re.compile(r"[/=,:._|+-]")
+# 通用只读子命令词（status/show/list 等）：自补出现时豁免溯源（提问常为中文对不上英文词）
+_SAFE_SUBCMD_WORDS = frozenset({
+    "status", "show", "list", "help", "version", "info",
+    "active", "enabled", "failed", "running", "stopped",
+    "users", "timers", "sessions", "sockets",
+})
+# O3①（1122 第二轮）：文本处理命令的"程序体"参数不是取值，不做溯源
+_PAT_BINS = frozenset({"grep", "egrep", "fgrep"})  # 首个非选项参数 = PATTERN
+_PROG_HINT = re.compile(r"[{]|^s/.*/.*/|^y//")     # awk 程序体 / sed 替换式
+
+
+def _unsourced_args(bin_name: str, check_args: list[str], seg_args: list[str],
+                    question: str, material: str,
+                    runtime: dict[str, str]) -> list[str]:
+    """B 缺陷（1122）溯源校验：新增参数值必须出现在材料/提问/运行态值中。
+
+    判定口径（保守，防误伤）：
+      - grep 族首个非选项参数（PATTERN）与 awk/sed 程序体豁免（O3①：文本模式非取值）；
+      - 旗标（-x/--x）只查 = 后的取值部分；占位符 <..> 跳过（由 O2 拦截负责）；
+      - 绝对路径：仅对读文件内容族（config.READFILE_ARG_BINS）溯源——出现在上下文
+        或本机真实存在即可信（O3②：ls/stat 等探测型命令探测不存在路径是正当动作）；
+      - 含 $ 的参数一律不可信（S2 规则6应已替换/删除；awk/sed 程序体除外）；
+      - 其余含 ≥5 字母片段的值：任一片段命中上下文（去空白匹配）即可信
+        （<5 字母的子命令/对象词如 link/addr/show 豁免，无法与材料区分）；
+      - 纯数字/短值不做校验（无法与材料中的用法示例区分）。
+    """
+    hay = " ".join([question, material or "", " ".join(runtime.values())])
+    hay_ns = _nospace(hay)
+    first_nonopt = next((a for a in seg_args if not a.startswith("-")), "")
+    bad: list[str] = []
+    for a in check_args:
+        if bin_name in ("awk", "sed") and _PROG_HINT.search(a):
+            continue
+        if a == first_nonopt and bin_name in _PAT_BINS:
+            continue
+        if "$" in a:
+            bad.append(a)
+            continue
+        val = a
+        if val.startswith("<"):
+            continue
+        if val.startswith("-"):
+            if "=" in val:
+                val = val.split("=", 1)[1]
+            else:
+                continue
+        if not val:
+            continue
+        if val.startswith("/"):
+            if bin_name not in config.READFILE_ARG_BINS:
+                continue
+            probe = val.rstrip("*")
+            if val in hay or probe in hay or os.path.exists(probe):
+                continue
+            bad.append(a)
+            continue
+        if not _VALUEISH.search(val):
+            continue
+        # 规则 7 机械对价（v2.7 §5.4）：值含白名单对侧字段（%cpu/%mem/state 值）→ 必须溯源材料
+        all_toks = _ARG_SPLIT.split(val)
+        r7_toks = [t for t in all_toks if t in RULE7_FIELD_PAIRS]
+        if r7_toks and not any(t in hay_ns for t in r7_toks):
+            bad.append(a)
+            continue
+        # L4（v2.7 §5.4.5）：短词白名单化——3~4 字母 token 纳入溯源
+        # 豁免：SAFE 词表（任意长度）∪ 短词且（全大写列名/非纯字母数字符号）
+        toks = [t for t in all_toks if len(t) >= 3]
+        if toks and not any(t in hay_ns for t in toks):
+            if all(t in _SAFE_SUBCMD_WORDS
+                   or (len(t) < 5 and (t.isupper() or not t.isalpha()))
+                   for t in toks):
+                continue
+            if any(val == s or val.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
+                continue
+            bad.append(a)
+    return bad
 
 SAME_BIN_CAP = 2
 PER_README_CAP = 4
@@ -76,10 +157,13 @@ SYSTEM_P1 = (
     "候选清单外的自补命令至多1条，且必须为完整命令行"
     "（可用管道与丢弃式重定向；禁止 && 、分号、重定向到文件、后台&、命令替换$()、$变量引用）；\n"
     "2. 只选只读查询命令；提问为'怎么改/如何配置'等方法论时只选查看现状的命令；\n"
-    "3. 每份README最多4条，按对回答提问的信息价值排序，宁缺毋滥；\n"
+    "3. 每份README最多4条，按对回答提问的信息价值排序，宁缺毋滥；"
+    "所选命令的输出必须直接包含提问所求的数值或清单本身"
+    "（如问enabled数量须选能列出enabled状态的命令而非active；问定时任务须选能列出timer的命令；问运行时长须选uptime类而非启动耗时分析）；\n"
     "4. 命令中的占位符（如 <设备名>）与本机示例值一律原样保留，不要自行替换——由后续适配阶段处理；"
     "路径参数须指向文件而非目录（cat /etc/systemd 是目录会报错，应写完整文件路径）；\n"
-    "5. 问题不需要命令实测时picks留空。\n"
+    "5. 仅当提问属概念/方法论解释、或候选与提问确实无关时才留空；"
+    "只要候选中有能直接回答提问的命令，必须至少选一条；\n"
     "输出示例：\n"
     '{"picks":[{"cmd_line":"LC_ALL=C lscpu | grep Model","purpose":"CPU型号"}]}'
 )
@@ -101,6 +185,7 @@ class S1PlanOut(BaseModel):
 class S2Pick(BaseModel):
     idx: int
     cmd_line: str
+    field_choices: dict[str, str] = {}  # L1（v2.7）：enum 约束的字段选择（解码级强制）
 
 
 class S2Out(BaseModel):
@@ -111,26 +196,127 @@ SYSTEM_S2 = (
     "你是Linux系统信息助手MySysInfo的命令适配模块（S2）。"
     "输入为用户提问、S1 产出的待审查命令（含序号）、参考资料（man 条目/发行版注记）、"
     "运行态值表、缺失工具清单。\n"
-    "任务：逐条审查并适配，保障每条命令参数正确、可直接执行。允许的适配动作（封闭集合）：\n"
+    "任务：逐条审查并适配，保障每条命令参数正确（语法完整 + 对口提问维度）、可直接执行。"
+    "允许的适配动作（封闭集合）：\n"
     "1. 参数为空的命令：根据参考资料（man）补全必需参数（如裸 sysctl → sysctl vm.swappiness）；\n"
     "2. <占位符> 用运行态值表中匹配的值替换（表中无匹配值则原样保留占位符）；\n"
-    "3. 交互命令补批量参数（如 top -b -n 1、slabtop -o once）；\n"
+    "3. 交互命令补批量参数（如 top -b -n 1、slabtop -o once）；"
+    "提问涉及进程总数/全系统进程时 ps 须补 -e（如 ps -e --no-headers）；"
+    "提问涉及运行时长/开机多久时优先 uptime 或 cat /proc/uptime（uptime 值为秒）；\n"
     "4. 缺失工具清单中的命令可整条替换为等价只读命令；\n"
     "5. 可加 LC_ALL=C 环境前缀与丢弃式重定向（2>/dev/null 等）；\n"
     "6. 含 $ 变量的参数（如 '$HOME'、'$XDG_SESSION_ID'）：若运行态值表有对应值则替换，"
-    "否则删除该参数或将整条命令标记为不可执行（返回空 cmd_line）。\n"
+    "否则删除该参数或将整条命令标记为不可执行（返回空 cmd_line）；\n"
+    "7. 维度对口修正（窄白名单）：提问与命令的排序/状态字段维度错口时，"
+    "按参考资料值域替换对侧值——仅限 {%cpu↔%mem}（ps --sort，CPU↔内存）与 "
+    "{established↔time-wait}（ss state，活动↔等待），且替换值必须逐字出现在参考资料中。\n"
     "纪律：参数已完整正确的命令保持原样输出（cmd_line 与输入相同）；"
-    "除上述六类外不得有任何改动；不得使用参考资料与运行态值之外的取值。\n"
+    "除上述七类外不得有任何改动；不得使用参考资料与运行态值之外的取值"
+    "（输出中每个参数值必须能在参考资料/运行态值表中找到原词，否则宁可返回空 cmd_line）。\n"
+    "材料末尾的「可用参数值提示」段（«»标记）是参数取值的许可清单。\n"
     "裸命令补参示例：\n"
     "输入: 待适配: 1. sysctl  提问: swappiness参数  材料: SYNOPSIS: sysctl [options] variable[=value]\n"
     "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"sysctl vm.swappiness\"}]}\n"
     "输入: 待适配: 1. ip  提问: 本机IP地址  材料: EXAMPLES: ip addr Shows addresses\n"
     "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"ip -br addr\"}]}\n"
+    "维度对口修正示例（规则7）：\n"
+    "输入: 待适配: 1. ps aux --sort=-%cpu | head -n 5  提问: 哪个程序最占内存  "
+    "材料: ps 手册值域含«--sort=-%mem»排序选项\n"
+    "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"ps aux --sort=-%mem | head -n 5\"}]}\n"
+    "编造拒答反例（重要——值不可溯源时必须拒绝）：\n"
+    "输入: 待适配: 1. grep -c '未分配' /proc/meminfo  提问: 内存可用量  "
+    "材料: SYNOPSIS: grep [OPTIONS] PATTERN [FILE]（无'未分配'相关条目与取值）\n"
+    "输出: {\"picks\":[{\"idx\":1,\"cmd_line\":\"\"}]}\n"
     "输出JSON：picks 为适配后的命令列表，idx 对应输入序号，cmd_line 为完整命令行"
     "（可用管道；禁止 && 、分号、重定向到文件、后台、命令替换、$变量）。\n"
     "输出示例：\n"
     '{"picks":[{"idx":1,"cmd_line":"iw dev wlo1 link"},{"idx":2,"cmd_line":"free -h"}]}'
 )
+
+# 规则 7 白名单（v2.7 §5.4）：同 flag 取值域的维度对侧对（附实证案例）
+RULE7_FIELD_PAIRS = frozenset({
+    "%cpu", "%mem",          # ps --sort（C9 实证：B35/C8/B36/C9 四题同族）
+    "established", "time-wait",  # ss state（B42 同族实证）
+})
+
+
+# ═══════════════════════════════════════════════════════════════════
+# L1 选择/装配分离（v2.7 §5.4.5 阶段二）
+# ═══════════════════════════════════════════════════════════════════
+
+def _build_s2_format_schema(domains: dict[str, list[str]], cmd: str) -> dict | None:
+    """L1 动态 enum schema（v2.7 §5.4.5）：为命令中出现的值域 flag 构建 enum 约束。
+
+    仅当命令含 ≥1 个有值域的 flag 时返回修改后 schema（否则 None → 用默认）。
+    field_choices 是 additive 通道：cmd_line 仍为自由文本，enum 只约束 field_choices。
+    """
+    cmd_flags: dict[str, list[str]] = {}
+    for flag, values in domains.items():
+        if not values:
+            continue
+        # flag 出现在命令中（--flag=value 或 flag value 形态）
+        if re.search(rf"{re.escape(flag)}[=\s]", cmd):
+            cmd_flags[flag] = values
+    if not cmd_flags:
+        return None
+
+    schema = S2Out.model_json_schema()
+    try:
+        # pydantic v2 用 $ref 引用 S2Pick——需解引用到 $defs
+        pick_def = schema["$defs"]["S2Pick"]
+        pick_props = pick_def["properties"]
+    except (KeyError, TypeError):
+        return None
+    enum_props = {}
+    for flag, values in cmd_flags.items():
+        enum_props[flag] = {"type": "string", "enum": values[:20]}
+    pick_props["field_choices"] = {
+        "type": "object",
+        "properties": enum_props,
+    }
+    return schema
+
+
+def _assemble_field_choices(cmd: str, choices: dict[str, str]) -> str:
+    """L1 装配器（v2.7 §5.4.5）：用 field_choices 替换 cmd 中的对应 flag 值。
+
+    两种 flag 形态：
+    - --flag=value（如 --sort=-%cpu → --sort=-%mem，保留 +/- 符号）
+    - flag value（如 state established → state time-wait）
+    field_choices 值来自 enum（解码级保证合法），装配即确定性替换。
+    """
+    result = cmd
+    for flag, new_val in choices.items():
+        if not new_val:
+            continue
+        # 形态1：--flag=value
+        m = re.search(rf"({re.escape(flag)})=([-+]?)(\S+)", result)
+        if m and m.group(3) != new_val:
+            result = result[:m.start()] + f"{m.group(1)}={m.group(2)}{new_val}" + result[m.end():]
+            continue
+        # 形态2：flag value（空格分隔）
+        m = re.search(rf"({re.escape(flag)}\s+)(\S+)", result)
+        if m and m.group(2) != new_val:
+            result = result[:m.start()] + f"{m.group(1)}{new_val}" + result[m.end():]
+    return result
+
+# L2 轻量值域提示（v2.7 §5.4.5）：从材料机械提取 flag=值 形态的许可取值，«» 圈出
+_VALUE_HINT_RE = re.compile(r"(?:--?[a-zA-Z][\w-]{1,}(?:=[%][\w]+|=[A-Z][A-Z_,]+)?|state\s+\w+|[a-z]+=[a-z%][\w.-]*)")
+_VALUE_HINT_WORD_RE = re.compile(r"[= ][%A-Za-z][\w.-]*$")
+
+
+def _value_hints(material: str, limit: int = 12) -> str:
+    """L2 轻量值域表（批次2 前哨）：提取材料中的 flag/取值形态，«» 标记为许可清单。"""
+    seen: list[str] = []
+    for m in _VALUE_HINT_RE.finditer(material):
+        tok = m.group(0).strip()
+        wm = _VALUE_HINT_WORD_RE.search(tok)
+        hint = (wm.group(0)[1:] if wm else tok).strip()
+        if hint and hint not in seen and not hint.isdigit():
+            seen.append(hint)
+        if len(seen) >= limit:
+            break
+    return "、".join(f"«{h}»" for h in seen)
 
 
 @dataclass
@@ -213,6 +399,13 @@ def _readme_spans(readme: str):
             yield _TRAIL_COMMENT.sub("", ln).strip(), _ctx_clean(prev)
 
 
+# O7/P5（1122 第三轮）：PAM 栈配置行（auth/account/session/password + 控制词/pam_*.so/
+# 模块参数词 nullok 等）形似命令（首词匹配 _CMDISH）会被候选化执行成 missing——按语法特征过滤
+_PAM_LINE_RE = re.compile(
+    r"^(auth|account|session|password)\s+(\S*pam_[\w.-]+\.so|required|requisite|optional|sufficient|include|substack|[-\[])"
+    r"|^(requisite|required|optional|sufficient|try_first_pass|use_first_pass|nullok|no_pass|use_authtok|set_loginuid|likeauth|broken_shadow)\b")
+
+
 def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[str, str]]:
     """候选命令行（三形态）+契约可解析+静态可放行；返回 (命令行, 上下文标注)。"""
     from .executor import check_tool
@@ -221,6 +414,8 @@ def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[
     for span, ctx in _readme_spans(readme):
         span = span.strip()
         if not span or not _CMDISH.match(span) or _KV_ONLY.match(span):
+            continue
+        if _PAM_LINE_RE.match(span):
             continue
         if span in seen:
             continue
@@ -256,18 +451,22 @@ def build_user_p(question: str, path: str, readme: str, candidates: list[tuple[s
     )
 
 
-def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
+def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> tuple[str, list[str]]:
     """S2 材料：由提问驱动（不依赖 S1 的 args），裸命令与带参命令同等对待。
 
     三路提取：SYNOPSIS + EXAMPLES + 提问关键词匹配条目。
+    返回 (材料, 来源标签)——来源标签供 debug 展示本机资料（man/doc）使用情况。
     """
     head = tool.segs[0]
     name = head.name
+    cache_hit = (ksources.CACHE_DIR / f"man-{name}.txt").is_file()
     man = ksources.man_text(name)
     if not man:
-        return ksources.doc_gentoo(name)[:budget_chars]
+        doc = ksources.doc_gentoo(name)[:budget_chars]
+        return doc, (["doc:gentoo"] if doc else [])
     cap = budget_chars
     parts: list[str] = []
+    sources: list[str] = [f"man({'缓存' if cache_hit else '现取'})"]
 
     # 路1：SYNOPSIS（必提——骨架语法，S2 判断必需参数的依据）
     m = re.search(r"^SYNOPSIS\s*$", man, re.M)
@@ -276,6 +475,7 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         end = re.search(r"^[A-Z][A-Z \-]{3,}\s*$", tail, re.M)
         syn = " ".join(tail[:end.start() if end else len(tail)].split())[:400]
         parts.append(f"SYNOPSIS: {syn}")
+        sources.append("SYNOPSIS")
 
     # 路2：EXAMPLES（具体用法——man ip 的 "ip addr → Shows addresses" 正是提问映射）
     m = re.search(r"^EXAMPLES?\s*$", man, re.M)
@@ -285,11 +485,13 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         examples = tail[:end.start() if end else len(tail)].strip()
         if examples:
             parts.append("EXAMPLES:\n" + examples[:600])
+            sources.append("EXAMPLES")
 
     # 路3：提问关键词匹配（从 man 中找含提问关键词的子命令/选项条目）
     if question:
         q_ns = _nospace(question)
         keywords = [q_ns[i:i + 3] for i in range(0, len(q_ns) - 2, 2)]
+        found_kw = False
         for i, ln in enumerate(man.splitlines()):
             if any(kw in ln for kw in keywords if len(kw) >= 2):
                 block = []
@@ -298,8 +500,11 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
                 b = " ".join(block)[:300]
                 if b and b not in "".join(parts):
                     parts.append(f"相关条目: {b}")
+                    found_kw = True
                 if sum(len(x) for x in parts) >= cap // 2:
                     break
+        if found_kw:
+            sources.append("关键词条目")
 
     # 路4：S1 已有参数的条目（带参命令的常规提取——仍保留但不再是唯一来源）
     tokens = [a for a in head.args if a.startswith("-")]
@@ -310,14 +515,16 @@ def _s2_material(tool: Tool, budget_chars: int, question: str = "") -> str:
         existing = ksources.man_entries(name, tokens)
         if existing and existing not in "".join(parts):
             parts.append(existing[:cap // 3])
+            sources.append("S1参数条目")
 
     # 路5：doc 兜底
     if sum(len(x) for x in parts) < 200:
         doc = ksources.doc_gentoo(name)
         if doc:
             parts.append(doc[:cap // 4])
+            sources.append("doc:gentoo")
 
-    return "\n\n".join(parts)[:cap]
+    return "\n\n".join(parts)[:cap], sources
 
 
 def build_user_s2(question: str, items: list[str], materials: list[str],
@@ -334,13 +541,73 @@ def build_user_s2(question: str, items: list[str], materials: list[str],
     )
 
 
+def retry_adapt_with_hints(question: str, failed_cmd: str, error_output: str,
+                           client) -> PlannedCommand | None:
+    """L5 (v2.7 §5.5)：目标性 S2 重试——错误输出作为权威材料，修正参数后返回。
+
+    流程：失败命令 → 提取错误中的值域线索 → 注入 S2 材料 → S2 重适配 → 验证链。
+    不走 S1（命令名已验证），只修正参数——比 D8 全量重规划成本低（1 次 S2 调用）。
+    """
+    from .contract import import_tools as _import
+    from .executor import check_tool as _check
+
+    tools = _import(failed_cmd)
+    if not tools or len(tools) != 1:
+        return None
+    orig_tool = tools[0]
+    # L5 材料 = 原始 S2 材料 + 错误输出（含合法值清单）
+    mat, mat_src = _s2_material(orig_tool, config.S2_MAT_TOK * 4, question)
+    if error_output:
+        mat += f"\n\n错误反馈（上一次执行的错误，含合法值清单，请据此修正参数）：\n{error_output[:500]}"
+    # 值域表
+    primary = orig_tool.segs[0].name if orig_tool.segs else ""
+    domains = ksources.value_domains(primary) if primary else {}
+    domain_lines = ksources.format_domains(domains)
+    user = (
+        f"用户提问：{question}\n\n"
+        f"上次失败的命令：{failed_cmd}\n\n"
+        f"错误信息（含合法值清单）：\n{error_output[:500]}\n\n"
+        f"参考资料：\n{mat or '（无）'}\n"
+    )
+    if domain_lines:
+        user += f"\n值域表（参数取值许可清单）：\n{domain_lines}"
+    user += (
+        "\n请根据错误信息和值域表修正参数。输出修正后的完整命令行。"
+        "若无法修正则输出空 cmd_line。"
+    )
+    try:
+        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,
+                              temperature=0.0)
+    except LLMError:
+        return None
+    for p in out.picks:
+        line = (p.cmd_line or "").strip()
+        if not line or line == failed_cmd:
+            continue  # 未修正
+        corrected = _import(line)
+        if not corrected or len(corrected) != 1:
+            continue
+        nt = corrected[0]
+        # 验证链（简化版：段名不变 + 静态检查通过）
+        ok_names = {s.name for s in orig_tool.segs}
+        if {s.name for s in nt.segs} - ok_names:
+            continue
+        ok, reason = _check(nt)
+        if not ok:
+            continue
+        return PlannedCommand(cmd=nt.cmd, purpose=orig_tool.purpose,
+                              source_path="", tool=nt, source="l5_retry")
+    return None
+
+
 def _adapt_one(question: str, pc: PlannedCommand, client,
                runtime: dict[str, str], *, debug: bool = False) -> None:
     """S2 单命令适配：一命令一 LLM 调用（2026-11-19 裁决，替代批量模式）。"""
-    mat = _s2_material(pc.tool, config.S2_MAT_TOK * 4, question)
+    mat, mat_src = _s2_material(pc.tool, config.S2_MAT_TOK * 4, question)
     missing = sorted({s.name for s in pc.tool.segs if not shutil.which(s.name)})
     if debug:
-        _dbg(f"    S2 单条: {pc.cmd[:36]}  材料={len(mat) // 4}t  缺失={missing or '无'}")
+        _dbg(f"    S2 单条: {pc.cmd[:36]}  材料={len(mat) // 4}t  缺失={missing or '无'}"
+             f"  本机资料=[{'，'.join(mat_src) or '无'}]")
     user = (
         f"用户提问：{question}\n\n"
         f"待适配命令：1. {pc.cmd}\n\n"
@@ -348,8 +615,29 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         f"运行态值表：\n" + ("\n".join(f"{k}: {v}" for k, v in runtime.items()) or "（无）")
         + f"\n\n缺失工具清单：{('、'.join(missing)) or '无'}"
     )
+    # L2（v2.7 §5.4.5 阶段一）：值域表——从当前机器的 --help/man 提取权威取值清单
+    domains: dict[str, list[str]] = {}
+    primary = pc.tool.segs[0].name if pc.tool.segs else ""
+    if primary:
+        domains = ksources.value_domains(primary)
+        domain_lines = ksources.format_domains(domains)
+        if debug:
+            if domains:
+                _dbg(f"    S2 值域: {primary} {len(domains)} 旗标（本机资料: --help+man）")
+            else:
+                _dbg(f"    S2 值域: {primary} 无值域表（本机资料: --help+man 提取失败，降级）")
+        if domain_lines:
+            user += f"\n\n值域表（参数取值许可清单，只能从中选择，逐字选用）：\n{domain_lines}"
+        else:
+            hints = _value_hints(mat)
+            if hints:
+                user += f"\n\n可用参数值提示（参数取值许可清单，逐字选用）：{hints}"
+    # L1（v2.7 §5.4.5 阶段二）：动态 enum schema——解码级强制 field_choices 取值
+    format_schema = _build_s2_format_schema(domains, pc.cmd) if domains else None
     try:
-        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0)
+        # L6（v2.7 §5.4.5）：S2 适配是确定性任务，专用 temperature=0
+        out = chat_structured(S2Out, SYSTEM_S2, user, client=client, retries=0,
+                              temperature=0.0, format_schema=format_schema)
     except LLMError:
         if debug:
             _dbg("    S2 LLM 失败 → 保留 S1 默认")
@@ -358,6 +646,13 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         line = (p.cmd_line or "").strip()
         if not line:
             continue
+        # L1（v2.7 §5.4.5 阶段二）：field_choices 装配——enum 保证值合法，装配为确定性替换
+        if p.field_choices:
+            assembled = _assemble_field_choices(line, p.field_choices)
+            if assembled != line:
+                if debug:
+                    _dbg(f"    L1 装配: {line[:32]} → {assembled[:32]}")
+                line = assembled
         tools = import_tools(line, pc.purpose)
         if not tools or len(tools) != 1:
             if debug:
@@ -377,6 +672,15 @@ def _adapt_one(question: str, pc: PlannedCommand, client,
         if not set(nt.env) <= set(pc.tool.env) | {"LC_ALL"}:
             if debug:
                 _dbg(f"    S2 非法env → 保留")
+            continue
+        added = [(ns, a) for ns, os_ in zip(nt.segs, pc.tool.segs) for a in ns.args
+                 if a not in os_.args]
+        unsourced = []
+        for ns, a in added:
+            unsourced += _unsourced_args(ns.name, [a], ns.args, question, mat, runtime)
+        if unsourced:
+            if debug:
+                _dbg(f"    S2 溯源拦: {unsourced} → 保留")
             continue
         ok, reason = check_tool(nt)
         if not ok:
@@ -404,10 +708,46 @@ def adapt_tools(question: str, result: PlanResult, client, *,
     if debug:
         _dbg(f"  S2 逐条: {len(need)} 条")
     runtime = runtime_values if runtime_values is not None else ksources.runtime_values()
+    drop: list[PlannedCommand] = []
+    seen_cmds: set[str] = set()
     for pc in need:
         _adapt_one(question, pc, client, runtime, debug=debug)
+        # A2 缺陷（1122）：裸命令需参且 S2 未补参 → 拦截执行，不浪费配额
+        primary = pc.tool.segs[0].name
+        if primary in config.REQUIRES_ARGS_BINS and all(len(s.args) == 0 for s in pc.tool.segs):
+            result.blocked.append((pc.cmd, f"裸命令 {primary} 需参数（S2 未补参）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ A2裸拦: {pc.cmd}")
+            continue
+        # O2 缺陷（1122 第二轮）：占位符残留 → 拦截（执行只会 grep 字面量，且污染回答）
+        # 1203 两轮终验补充：大写裸词占位符（PKG/FILE/XXX——README 表格写法）一并拦截
+        if any(re.search(r"__PH_.+__|<[^>]+>|\b(?:PKG|FILE|XXX|SRC|用户名|设备名)\b", a)
+               for s in pc.tool.segs for a in s.args):
+            result.blocked.append((pc.cmd, "占位符未替换（S2 未适配）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ O2占位符拦: {pc.cmd}")
+            continue
+        # O2 伴生：交互命令仍裸（无批量参数）→ 会挂到超时
+        if any(s.name in INTERACTIVE_BINS and not s.args for s in pc.tool.segs):
+            result.blocked.append((pc.cmd, "交互命令未加批量参数（如 top -b -n 1）"))
+            drop.append(pc)
+            if debug:
+                _dbg(f"    ✗ O2交互拦: {pc.cmd}")
+            continue
+        # L 缺陷（1122）：S1 去重在 S2 适配之前，适配可能把两条命令改成同一条
+        if pc.cmd in seen_cmds:
+            drop.append(pc)
+            if debug:
+                _dbg(f"    - L去重: {pc.cmd}")
+            continue
+        seen_cmds.add(pc.cmd)
+    for pc in drop:
+        result.commands.remove(pc)
     if debug:
-        _dbg(f"  S2 完成: {[pc.cmd[:36] for pc in need]}")
+        _dbg(f"  S2 完成: {[pc.cmd[:36] for pc in result.commands]}" + (
+            f"（拦截 {len(drop)}）" if drop else ""))
 
 
 def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, client=None,
@@ -421,6 +761,7 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
     seen: set[str] = set(exclude or set())
     bin_counts: dict[str, int] = {}
     full = False
+    runtime: dict[str, str] | None = None
     if debug:
         tag = "重规划" if previous_failures else "首次"
         _dbg(f"plan({tag}): question={question!r} paths={[p.path for p in path_scores if p.leaf]}"
@@ -433,11 +774,13 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
             continue
         candidates = readme_command_lines(readme)
         if debug:
-            _dbg(f"  路径 {ps.path}: {len(candidates)} 候选")
+            src_tags = [c[:20] for c, _ in candidates[:4]]
+            _dbg(f"  路径 {ps.path}: {len(candidates)} 候选（树知识库） {src_tags}")
         try:
             out = chat_structured(S1PlanOut, SYSTEM_P1,
-                                  build_user_p(question, ps.path, readme, candidates,
-                                               previous_failures), client=client)
+                                  build_user_p(question, ps.path,
+                                               index.read_leaf_refined(ps.path) or readme,
+                                               candidates, previous_failures), client=client)
         except LLMError:
             if debug:
                 _dbg(f"  路径 {ps.path}: S1 LLM 调用失败")
@@ -508,6 +851,22 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                     if debug:
                         _dbg(f"    ✗ 静态拦: {cmd[:40]} ({reason[:30]})")
                     continue
+                # B 缺陷（1122）S1侧：自补命令的参数值须可溯源（提问/README/运行态/真实路径）。
+                # 置于忠实度/静态检查之后——DENY 与策展回落优先定性。
+                if source == "self":
+                    if runtime is None:
+                        runtime = ksources.runtime_values()
+                        if debug:
+                            _dbg(f"    运行态值表（Python 直读 /sys）: {len(runtime)} 项——{', '.join(runtime.keys())}")
+                    unsourced = []
+                    for s in tool.segs:
+                        unsourced += _unsourced_args(s.name, s.args, s.args,
+                                                     question, readme, runtime)
+                    if unsourced:
+                        result.blocked.append((cmd, f"自补命令参数无出处（{('、'.join(unsourced))[:60]}）"))
+                        if debug:
+                            _dbg(f"    ✗ B溯源拦: {cmd[:40]} ({unsourced})")
+                        continue
                 bin_counts[primary] = bin_counts.get(primary, 0) + 1
                 seen.add(cmd)
                 result.commands.append(PlannedCommand(cmd=cmd, purpose=tool.purpose,
@@ -516,7 +875,8 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
                 produced += 1
                 if debug:
                     _dbg(f"    ✓ +{cmd[:44]}  [{source}]")
-                if len(result.commands) >= config.MAX_COMMANDS_PER_TURN:
+                if len(result.commands) >= config.PLAN_CAP:
+                    # v2.4（§5.5）：S1 首轮规划上限 PLAN_CAP=3；执行总帽由编排层按有效执行数控制
                     full = True
                     break
             if full:

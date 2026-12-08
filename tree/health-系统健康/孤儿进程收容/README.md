@@ -5,7 +5,8 @@
 来源：实测 TOOL:ps, loginctl；FILE:/etc/systemd/logind.conf  
 验证：2026-10-26  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-26
   
 - **僵尸数 0**（`ps -eo stat | grep -c '^Z'`）——干净  
 - PID1（systemd）直管守护进程一批：logind、NetworkManager、wpa_supplicant、sddm、ollama、dbus-daemon、udevd…（PPID=1）  

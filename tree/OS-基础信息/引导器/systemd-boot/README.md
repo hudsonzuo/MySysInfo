@@ -4,7 +4,8 @@
 来源：实测 TOOL:bootctl status/list, efibootmgr, FILE:/etc/kernel/*, DIR:/usr/lib/kernel/install.d/  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 版本 260.1，位于 ESP（/dev/sda1→/efi，PARTUUID 1a286dd6-…）`/efi/EFI/systemd/systemd-bootx64.efi`  
 - **BootOrder 全景**（efibootmgr）：  

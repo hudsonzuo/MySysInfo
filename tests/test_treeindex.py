@@ -80,6 +80,63 @@ class TestTreeIndex(unittest.TestCase):
         self.assertIsNone(self.idx.read_leaf("bootup-系统启动"))
         self.assertIsNone(self.idx.read_leaf("不存在"))
 
+    def test_read_leaf_refined_missing(self):
+        self.assertIsNone(self.idx.read_leaf_refined("不存在"))
+        self.assertIsNone(self.idx.read_leaf_refined("bootup-系统启动"))
+
+    def test_refine_reference_stale_snapshot_dropped(self):
+        # T1-A：超龄快照（>SNAPSHOT_STALE_DAYS）整段丢弃，仅保留再验证命令
+        from datetime import date, timedelta
+        from mysysinfo.treeindex import refine_reference
+        stale = (date.today() - timedelta(days=30)).isoformat()
+        readme = (f"# 通达\n\n验证：{stale}\n\n## 历史实测（快照，勿作现状）\n\n"
+                  f"快照日期：{stale}\n再验证命令：ping -c1 192.168.1.1\n\n"
+                  f"- 网关当时可达\n\n## 通用知识\n\n- ping 三步法\n")
+        refined = refine_reference(readme)
+        self.assertNotIn("网关当时可达", refined)
+        self.assertIn("超龄", refined)
+        self.assertIn("ping -c1 192.168.1.1", refined)
+        self.assertIn("ping 三步法", refined)
+
+    def test_refine_reference_fresh_snapshot_relabeled(self):
+        from datetime import date, timedelta
+        from mysysinfo.treeindex import refine_reference
+        fresh = (date.today() - timedelta(days=1)).isoformat()
+        readme = f"# x\n验证：{fresh}\n\n## 当前环境实测\n\n快照日期：{fresh}\n\n- 网关可达\n\n## 通用知识\n\n- 方法\n"
+        refined = refine_reference(readme)
+        self.assertIn("网关可达", refined)
+        self.assertIn("不得作为现状依据", refined)
+
+    def test_refine_reference_unknown_date_relabel(self):
+        from mysysinfo.treeindex import refine_reference
+        refined = refine_reference("# x\n\n## 当前环境实测\n\n- 当时状态\n\n## 通用知识\n\n- g\n")
+        self.assertIn("日期未知", refined)
+        self.assertIn("当时状态", refined)
+
+    def test_refine_reference_old_format_frontmatter_date(self):
+        # 兼容旧格式：无"快照日期"行时回退取前言"验证："行（BUG-001 防线覆盖未迁移文件）
+        from datetime import date, timedelta
+        from mysysinfo.treeindex import refine_reference
+        stale = (date.today() - timedelta(days=30)).isoformat()
+        readme = f"# x\n验证：{stale}\n\n## 当前环境实测\n\n- 服务 inactive\n\n## 通用知识\n\n- g\n"
+        refined = refine_reference(readme)
+        self.assertNotIn("服务 inactive", refined)
+        self.assertIn("超龄", refined)
+
+    def test_refine_reference_strips_sample_output_block(self):
+        from mysysinfo.treeindex import refine_reference
+        readme = "# x\n\n## 命令\n\n样例输出（非当前值）：\n```\n1587 packages\n```\n\n- 说明文字\n"
+        refined = refine_reference(readme)
+        self.assertNotIn("1587", refined)
+        self.assertNotIn("样例输出", refined)
+        self.assertIn("说明文字", refined)
+
+    def test_refine_reference_plain_fence_kept(self):
+        from mysysinfo.treeindex import refine_reference
+        readme = "# x\n\n## SOP\n\n```\nping -c1 192.168.1.1\n```\n\n- 说明\n"
+        refined = refine_reference(readme)
+        self.assertIn("ping -c1 192.168.1.1", refined)
+
     def test_keys_md_loaded_and_enumerated(self):
         kd = self.root / "bootup-系统启动" / "07-用户会话阶段" / "XDG自启动"
         kd.mkdir(parents=True)

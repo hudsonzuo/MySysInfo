@@ -5,13 +5,14 @@
 来源：实测 DIR:/etc/sddm.conf.d, /usr/share/wayland-sessions, /usr/share/xsessions；TOOL:systemctl, loginctl, env  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - sddm.service enabled + active；**无 /etc/sddm.conf 主文件**，仅 `/etc/sddm.conf.d/01gentoo.conf`（只含 `[General]` + `InputMethod=` 空项）→ 其余全默认  
 - 可选会话源：  
   - `/usr/share/wayland-sessions/plasma.desktop`（Wayland）  
   - `/usr/share/xsessions/plasmax11.desktop`、`Xsession.desktop`（X11）  
-- **本次选定 plasmax11 → X11 会话**：`XDG_SESSION_TYPE=x11`、`DISPLAY=:0`、无 `WAYLAND_DISPLAY`（⚠ 修正 trash 旧记录"Plasma Wayland"——登录界面上 Wayland/X11 由用户选择，两次开机可以不同）  
+- **快照当时选定 plasmax11 → X11 会话**：`XDG_SESSION_TYPE=x11`、`DISPLAY=:0`、无 `WAYLAND_DISPLAY`（注：登录界面上 Wayland/X11 由用户选择，两次开机可以不同——快照仅记录当时选择）  
   
 ## 通用知识  
   

@@ -5,7 +5,8 @@
 来源：实测 TOOL:systemctl --user, loginctl；DIR:~/.config/systemd/user  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 用户级 enabled 仅 3 项：`pipewire-pulse.service`、`pipewire-pulse.socket`、`wireplumber.service`  
 - pipewire 本体进程在跑但未 enable——由 socket/依赖链拉起（音频栈全貌 → 音频栈/）  

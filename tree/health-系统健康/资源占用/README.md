@@ -10,11 +10,20 @@
 | 维度 | 工具 |  
 |---|---|  
 | 进程 | `ps aux --sort=-%cpu` / `--sort=-%mem`；pidstat |  
+| 进程总数 | `ps -e --no-headers | wc -l`（-e=全系统进程，裸 ps 只见本终端） |  
 | CPU/IO/负载 | iostat、pidstat、`uptime`（load average） |  
 | 内存 | `free -h`、vmstat |  
 | 网络 | ss / netstat（端口视角 → net-网络/端口与负载） |  
+
+```
+ps -e --no-headers | wc -l
+ps aux --sort=-%cpu | head -n 5
+uptime
+```
   
-## 当前环境实测（2026-10-25 采样）  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测（2026-10-25 采样）
+快照日期：2026-10-25
   
 - 内存：15G 总量，已用 4.9G，可用 10G；**swap 8G 用量 0**  
 - 热点：opencode（1.5%cpu/6.0%mem）、Firefox——桌面+开发用途，无常驻高耗服务  

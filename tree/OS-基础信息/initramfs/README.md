@@ -5,13 +5,17 @@
 来源：实测 DIR:/usr/lib/modules/6.18.38-gentoo-dist/, FILE:/proc/config.gz, TOOL:dracut --version, FILE:/etc/dracut.conf*, DIR:/usr/lib/dracut/modules.d/, DIR:/usr/lib/kernel/install.d/  
 验证：2026-10-24（2026-10-25 复核）  
   
-## 本机形态（实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机形态（实测）
+快照日期：2026-10-24
   
 - **无独立 initramfs 文件**：/usr/lib/modules/6.18.38-gentoo-dist/ 下仅 vmlinuz + build/config 符号链接 + 模块元数据  
 - initramfs 由 dracut 生成后直接进 UKI 的 .initrd 段（组装链 → 引导器/systemd-boot），运行期由 systemd-stub 交内核（→ [内核端/](内核端/)）  
 - UKI 内嵌的好处：initramfs 可被安全启动整体校验（→ 引导器/systemd-boot/安全启动）  
   
-## 生产者：dracut（本机实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：生产者：dracut（本机实测）
+快照日期：2026-10-24
   
 - 版本 **111**；配置：/etc/dracut.conf 全默认（零有效行）+ /etc/dracut.conf.d/uki（`uefi="yes"`，kernel_cmdline/签名键均注释——dracut 具备直出 UKI 能力但本机最终组装仍由 ukify 完成）  
 - 模块库：/usr/lib/dracut/modules.d/ 共 **134** 个模块，按需组合；本机 ext4 单盘直挂，无需 LUKS/RAID/LVM 复杂模块集  
@@ -27,7 +31,9 @@
 | 解包主体（不含 early） | `lsinitrd --unpack initrd.img` |  
 | 单独解 early 微码段 | `lsinitrd --unpackearly initrd.img` |  
   
-## 解包实测（2026-10-25，本机 UKI 直接解剖）  
+## 历史实测（快照，勿作现状）
+> 原分区：解包实测（2026-10-25，本机 UKI 直接解剖）
+快照日期：2026-10-25
   
 - **.initrd 段拼接结构**（25.2MB）：early cpio（未压缩，intel 微码 kernel/x86/microcode/GenuineIntel.bin 227KB）+ zstd 压缩主体（dracut 产物）——内核先吃微码再解主体  
 - dracut Arguments 实测：`--kernel-image … --no-uefi`——**conf.d/uki 的 uefi=yes 并未驱动 UKI 生成**，最终组装归 ukify（前述"dracut 具备直出能力但未用"的定性坐实）  

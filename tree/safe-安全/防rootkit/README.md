@@ -5,10 +5,15 @@
 来源：实测 TOOL:systemctl, journalctl, chkrootkit  
 验证：2026-10-26  
   
-## 当前环境实测（⚠ 修正 10-24 旧记录"未装"）  
-  
-- **chkrootkit 0.58b 已装**；timer 每日自动（上次 10-25 08:01 成功；下次 11-01）  
-- rkhunter 未装（同族，重叠暂不引入）  
+## 历史实测（快照，勿作现状）
+
+快照日期：2026-10-26
+再验证命令：equery list app-forensics/chkrootkit
+再验证命令：systemctl list-timers chkrootkit.timer
+再验证命令：journalctl -u chkrootkit.service --since -1w --no-pager
+
+- 快照当时 chkrootkit 0.58b 已装；timer 每日自动（触发时间以再验证为准）
+- rkhunter 未装（同族，重叠暂不引入）
   
 ## 每日自动结果的核对 SOP（每周看一眼即可）  
   

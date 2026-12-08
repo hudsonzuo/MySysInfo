@@ -4,7 +4,9 @@
 来源：实测 DIR:/etc/systemd/（15 个 .conf 逐文件读取）  
 验证：2026-10-25  
   
-## 本机实测：**全默认**  
+## 历史实测（快照，勿作现状）
+> 原分区：本机实测：**全默认**
+快照日期：2026-10-25
   
 - /etc/systemd/ 全部 .conf（system/journald/logind/resolved/timesyncd/coredump/sleep/oomd/pstore/networkd/user.conf）**均为零有效行**（出厂注释态）  
 - 结论：本机 systemd 行为 = 发行版默认 + unit 自身配置 + enable 选择，无管理员级调参  

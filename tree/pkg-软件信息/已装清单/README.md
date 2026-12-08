@@ -5,23 +5,32 @@
 来源：实测 TOOL:equery, eix；DIR:/var/db/pkg, /usr/share/applications  
 验证：2026-10-25  
   
-## 包级清单  
-  
-```  
-equery list '*'             # 全量（本机 1587）  
-equery list '*XXX*'         # 模糊  
-equery l 'media-fonts/*tibetan*'   # 分类+通配  
-eix -I [-S 描述词]          # 只查已装  
-```  
-  
-- 真身数据库：/var/db/pkg/<cat>/<pkg>/（每包一份元数据+CONTENTS）  
-- world 集（/var/lib/portage/world，122 行）只记**显式安装**——依赖装的不在其中；"用户主动装过什么"看 world，"机器上有什么"看全量  
-  
-## 图形程序入口  
-  
-- DIR:/usr/share/applications/：**214 个 .desktop**（实测含 firefox-esr、Edge、simplescreenrecorder、fcitx5 等）  
-- 盘点法：`grep -l 'Categories=' *.desktop`；看命令 `grep -h '^Exec=' *.desktop | sort -u`  
-- KDE 全家桶随 plasma profile 进场，非用户手装  
+## 历史实测（快照，勿作现状）
+
+快照日期：2026-10-25
+再验证命令：equery list '*'
+再验证命令：wc -l /var/lib/portage/world
+再验证命令：ls /usr/share/applications
+
+- 快照当时：包级全量 1587；world 显式安装 122 行；.desktop 214 个（含 firefox-esr、Edge、simplescreenrecorder、fcitx5 等）
+
+## 包级清单
+
+```
+equery list '*'             # 全量
+equery list '*XXX*'         # 模糊
+equery l 'media-fonts/*tibetan*'   # 分类+通配
+eix -I [-S 描述词]          # 只查已装
+```
+
+- 真身数据库：/var/db/pkg/<cat>/<pkg>/（每包一份元数据+CONTENTS）
+- world 集（/var/lib/portage/world）只记**显式安装**——依赖装的不在其中；"用户主动装过什么"看 world，"机器上有什么"看全量
+
+## 图形程序入口
+
+- DIR:/usr/share/applications/（.desktop 清单，数量与内容以实测为准）
+- 盘点法：`grep -l 'Categories=' *.desktop`；看命令 `grep -h '^Exec=' *.desktop | sort -u`
+- KDE 全家桶随 plasma profile 进场，非用户手装
   
 ## 判定示例  
   

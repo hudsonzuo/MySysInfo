@@ -14,7 +14,8 @@
 | sudo / sudo-i | sudo / sudo-i | 按规则授权执行，**知自己密**；sudo-i=登录 shell | **sudoers 主导**，PAM 只管认证 |  
 | runuser | runuser* | root 内部降权工具，**免密**（调用者已是 root） | 无实质授权 |  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 五组配置均在 /etc/pam.d/（41 份之内）  
 - aing ∈ wheel → sudo 资格 ✓（sudoers 细节 → 权限模型/sudo）  

@@ -16,7 +16,9 @@
 | 图形层 | polkit（动作级授权代理） | [polkit/](polkit/) |  
 | 强制 | MAC：SELinux/AppArmor（**本机均未启用**） | [MAC/](MAC/) |  
   
-## 本机基线（实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机基线（实测）
+快照日期：2026-10-25
   
 - setuid 提权点：/usr/bin/sudo、/usr/bin/passwd = `-rwsr-xr-x root`（常规形态）  
 - 良好实践样本：/usr/bin/ping **非 setuid**，仅 `cap_net_admin,cap_net_raw=p`  

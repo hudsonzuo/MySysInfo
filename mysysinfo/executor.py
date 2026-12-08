@@ -150,6 +150,10 @@ def _check_argv(bin_name: str, args: list[str]) -> tuple[bool, str]:
                     break
         if not any(sub == s or sub.startswith(s) for s in config.SYSTEMCTL_READ_SUBCMDS):
             return False, f"systemctl 仅允许只读子命令（{sub}）"
+    if bin_name in config.CTL_READ_SUBCMDS:
+        sub = next((a for a in args if not a.startswith("-")), "")
+        if sub and not any(sub == s or sub.startswith(s) for s in config.CTL_READ_SUBCMDS[bin_name]):
+            return False, f"{bin_name} 仅允许只读子命令（{sub}）"
     if bin_name in config.SUBCMD_READONLY:
         allowed = config.SUBCMD_READONLY[bin_name]
         if not any(a in allowed for a in args):
@@ -163,6 +167,15 @@ def _check_argv(bin_name: str, args: list[str]) -> tuple[bool, str]:
         return False, f"{bin_name} 禁止就地修改"
     if bin_name == "find" and any(a in config.FIND_DENY_ARGS for a in args):
         return False, "find 禁止 -delete/-exec"
+    # D3 缺陷（1122）：cat 族对目录参数必然报错，静态拦截
+    if bin_name in ("cat", "head", "tail", "zcat", "grep", "file", "wc"):
+        for a in args:
+            if a.startswith("/") and os.path.isdir(a):
+                return False, f"路径 {a} 是目录（应为具体文件）"
+    # O5 缺陷（1122 第二轮）：ping 有目标但无 -c/-w → 无限跑必超时
+    if bin_name == "ping" and args and not any(
+            a.startswith(("-c", "-w", "-W", "--count")) for a in args):
+        return False, "ping 须带 -c 或 -w 限定次数/时限（防无限跑）"
     return True, ""
 
 

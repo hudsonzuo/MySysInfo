@@ -4,7 +4,8 @@
 来源：实测 FILE:/proc/bus/input/devices  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 电源按钮 ×2、睡眠按钮（ACPI，event0/1/2）  
 - PC Speaker（event10）  

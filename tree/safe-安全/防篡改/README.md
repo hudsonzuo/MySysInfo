@@ -5,16 +5,21 @@
 来源：实测 DIR:/var/lib/aide, /var/log/aide；TOOL:aide, qfile  
 验证：2026-10-26  
   
-## 当前环境实测（⚠ 修正 10-24 旧记录"未装"）  
-  
-- **aide 0.18.8 已装，基线已建**：/var/lib/aide/ 有 `aide.db`（生效基线）+ `aide.db.new`（init 残留，可删）  
-- 核对日志：/var/log/aide/aide.log  
+## 历史实测（快照，勿作现状）
+
+快照日期：2026-10-26
+再验证命令：equery list app-forensics/aide
+再验证命令：ls -l /var/lib/aide
+
+- 快照当时 aide 0.18.8 已装，基线已建：/var/lib/aide/ 有 `aide.db`（生效基线）+ `aide.db.new`（init 残留，可删）
+- 核对日志：/var/log/aide/aide.log
   
 ## 每周核对 SOP  
-  
+
 ```  
 sudo aide --check | tee /tmp/aide-$(date +%F).txt  
 grep -cE '^\S+:.*(added|removed|changed)' /tmp/aide-*.txt   # 差异计数  
+find /usr -perm -4000 -newer /var/lib/aide/aide.db           # 免提权替代：基线后新增 setuid 探测（输出空=无新增）
 ```  
   
 - 零差异 → 记录"本周净"即收工  
@@ -50,7 +55,7 @@ sudo mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 emerge app-forensics/aide  
 # 审 /etc/aide.conf 监控范围（建议：/etc /usr/bin /usr/sbin /boot /efi）  
 sudo aide --init && sudo mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db  
-sudo aide --check                          # 自证：零差异  
+sudo aide --check  
 ```  
   
 ## 调优指引（误报太多时）  

@@ -5,7 +5,8 @@
 来源：实测 FILE:/etc/fstab；TOOL:findmnt, lsblk, swapon  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 ### fstab（/etc/fstab，**用 /dev/sdX 设备名而非 UUID，盘序变化有风险**）  
   

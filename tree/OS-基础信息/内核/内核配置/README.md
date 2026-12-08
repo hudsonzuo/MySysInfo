@@ -4,7 +4,8 @@
 来源：实测 FILE:/proc/config.gz（CONFIG_IKCONFIG=y）  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - 配置内嵌内核：`zcat /proc/config.gz`（亦有 /usr/lib/modules/6.18.38-gentoo-dist/config）  
 - 头部：`Linux/x86_64 6.18.38 Kernel Configuration`（Automatically generated）  

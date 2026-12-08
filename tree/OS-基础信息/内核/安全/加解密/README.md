@@ -4,7 +4,8 @@
 来源：实测 /proc/config.gz  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - CONFIG_CRYPTO 计 **197** 项（全算法栈由 crypto API 统一供给）  
 - 模块签名：SHA512 + RSA（密钥在构建时由 gentoo-kernel ebuild 生成于 portage temp，即一次性构建密钥）  

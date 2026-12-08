@@ -5,7 +5,8 @@
 来源：实测 TOOL:loginctl, systemctl；FILE:/etc/login.defs, /etc/pam.d/  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 图形链路（本机实际路径）：graphical.target → **sddm.service**（active）→ sddm 打开 tty、初始化、触发图形登录 → PAM(/etc/pam.d/sddm) → Plasma 会话（**本次 X11**：plasmax11，Type=x11，DISPLAY=:0；Wayland 可选，见 图形登录/）  
 - 字符链路（备用）：agetty 启用 tty（getty@tty1 运行中）→ login → PAM(/etc/pam.d/login)，均读 FILE:/etc/login.defs  

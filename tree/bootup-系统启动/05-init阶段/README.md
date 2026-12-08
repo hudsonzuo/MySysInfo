@@ -5,7 +5,8 @@
 来源：实测 FILE:/etc/fstab, /etc/hostname, /etc/locale.conf, /etc/adjtime；DIR:/etc/systemd, /lib/modules, modules-load.d, modprobe.d；TOOL:systemctl, journalctl  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 ### 分区挂载（fstab）  
   

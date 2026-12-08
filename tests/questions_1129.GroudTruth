@@ -1,0 +1,268 @@
+# MySysInfo 问题集 Ground Truth（对应 questions_1129.txt，2026-11-29）
+# 字段：组 | 序号 | 问题 | 预期tree路径 | 预期工具（;分隔，-为纯知识型） | 类型（工具型/知识型/混合）
+# 用途：路由命中率评测（组+路径）、工具规划评测（工具）、LLM-only 场景评测（类型）
+
+=== bootup-系统启动 ===
+bootup-系统启动 | 1 | 本次开机从上电到桌面可用总共耗时多少？固件、loader、内核、initrd、userspace 五段分别占多少秒？ | bootup-系统启动 | systemd-analyze | 工具型
+bootup-系统启动 | 2 | 本次开机完整链条经过了哪些环节？UEFI 启动项、shim、引导器、UKI 各自在哪一步？ | bootup-系统启动 | bootctl;efibootmgr -v;journalctl -b | 工具型
+bootup-系统启动 | 3 | 固件阶段是本次启动耗时的大头，这一段里都发生了什么？有没有优化空间？ | bootup-系统启动/01-固件阶段 | systemd-analyze | 混合
+bootup-系统启动 | 4 | bootloader 阶段 systemd-boot 选择了哪个 UKI 镜像？shim 在这条链里扮演什么角色？ | bootup-系统启动/02-bootloader阶段 | bootctl;journalctl -b | 工具型
+bootup-系统启动 | 5 | 内核阶段的日志从哪里看？本次启动这一段耗时多少？ | bootup-系统启动/03-内核阶段 | journalctl -b -k;systemd-analyze | 工具型
+bootup-系统启动 | 6 | 本机没有独立的 initramfs 文件，那早期用户空间藏在哪里？switch_root 发生在什么时机？ | bootup-系统启动/04-initramfs阶段 | bootctl;journalctl -b | 混合
+bootup-系统启动 | 7 | 本次 userspace 阶段里最耗时的单元是哪几个？关键瓶颈链是什么？ | bootup-系统启动/05-init阶段 | systemd-analyze blame;systemd-analyze critical-chain | 工具型
+bootup-系统启动 | 8 | 开机时按 /etc/fstab 自动挂载了哪些分区？有没有挂载失败或被跳过的条目？ | bootup-系统启动/05-init阶段/分区挂载 | findmnt;journalctl -b | 工具型
+bootup-系统启动 | 9 | sddm 是在哪个 target 之后被拉起的？从图形登录到进入 Plasma 会话要经过哪几步？ | bootup-系统启动/06-login阶段/图形登录 | systemctl status sddm;journalctl -b | 工具型
+bootup-系统启动 | 10 | 登录进入桌面后，XDG 自启动目录里都执行了哪些程序？ | bootup-系统启动/07-用户会话阶段/XDG自启动 | ls ~/.config/autostart | 工具型
+bootup-系统启动 | 11 | 电脑开机一共要多久？ | bootup-系统启动 | systemd-analyze | 工具型
+bootup-系统启动 | 12 | 开机慢，慢在哪一步？ | bootup-系统启动 | systemd-analyze blame;systemd-analyze critical-chain | 工具型
+bootup-系统启动 | 13 | 电脑开机都要经过哪几步？ | bootup-系统启动 | - | 知识型
+bootup-系统启动 | 14 | 开机的完整日志去哪看？ | bootup-系统启动 | journalctl -b | 工具型
+bootup-系统启动 | 15 | 电脑加电后第一个运行的程序是什么？ | bootup-系统启动/01-固件阶段 | efibootmgr;bootctl | 混合
+bootup-系统启动 | 16 | 现在用的是哪个开机启动项？ | bootup-系统启动/02-bootloader阶段 | efibootmgr -v | 工具型
+bootup-系统启动 | 17 | 开机最先加载的硬件驱动有哪些？ | bootup-系统启动/03-内核阶段/硬件驱起 | journalctl -b -k;lsmod | 工具型
+bootup-系统启动 | 18 | 硬盘分区是开机时自动挂上的吗？ | bootup-系统启动/05-init阶段/分区挂载 | findmnt | 工具型
+bootup-系统启动 | 19 | 定时任务是开机就跑吗？ | bootup-系统启动/05-init阶段/定时任务 | systemctl list-timers | 工具型
+bootup-系统启动 | 20 | 有没有开机自动加载的内核模块？ | bootup-系统启动/05-init阶段/内核模块加载 | ls /etc/modules-load.d;lsmod | 工具型
+bootup-系统启动 | 21 | WiFi 是开机哪一步连上的？ | bootup-系统启动/05-init阶段/网络拉起 | systemctl status NetworkManager;journalctl -b -u NetworkManager | 工具型
+bootup-系统启动 | 22 | 开机有失败的服务吗？ | bootup-系统启动/05-init阶段/unit编排 | systemctl --failed | 工具型
+bootup-系统启动 | 23 | 登录界面是哪个程序管着的？ | bootup-系统启动/06-login阶段/图形登录 | systemctl status sddm | 工具型
+bootup-系统启动 | 24 | 怎么切换到文字终端登录？ | bootup-系统启动/06-login阶段/字符登录 | systemctl status getty@tty1 | 混合
+bootup-系统启动 | 25 | 登录以后我的会话是谁在管？ | bootup-系统启动/06-login阶段/会话管理 | loginctl | 工具型
+bootup-系统启动 | 26 | 开机自动启动的桌面程序有哪些？ | bootup-系统启动/07-用户会话阶段/XDG自启动 | ls ~/.config/autostart | 工具型
+bootup-系统启动 | 27 | 开机后什么时候才有声音？ | bootup-系统启动/07-用户会话阶段/音频栈 | systemctl --user status pipewire;journalctl -b | 工具型
+bootup-系统启动 | 28 | 开机后键盘鼠标什么时候能用？ | bootup-系统启动/07-用户会话阶段/外设 | journalctl -b -k | 工具型
+bootup-系统启动 | 29 | 我用户自己的 systemd 管什么用？ | bootup-系统启动/07-用户会话阶段/用户级systemd | systemctl --user list-units;loginctl | 混合
+bootup-系统启动 | 30 | 桌面的显示设置是登录后加载的吗？ | bootup-系统启动/07-用户会话阶段/显示设置 | journalctl -b;ls ~/.config | 混合
+
+=== floor-底层不变 ===
+floor-底层不变 | 1 | 整机的硬件配置清单是什么？请按 CPU、内存、硬盘、显卡、主板逐项列出。 | floor-底层不变 | lscpu;lsmem;lsblk;lspci;dmidecode | 工具型
+floor-底层不变 | 2 | CPU 的型号和规格是什么？几核几线程？最大频率多少？ | floor-底层不变/硬件/cpu | lscpu | 工具型
+floor-底层不变 | 3 | 内存总容量多大？装机插的是什么规格的条子？ | floor-底层不变/硬件/存储/内存 | lsmem;dmidecode -t memory | 工具型
+floor-底层不变 | 4 | 本机两块机械/固态硬盘的型号、容量和分工分别是什么？ | floor-底层不变/硬件/存储/硬盘 | lsblk;smartctl -i | 工具型
+floor-底层不变 | 5 | 当前插入的 U 盘被识别成什么设备？容量和文件系统是什么？ | floor-底层不变/硬件/存储/优盘 | lsblk | 工具型
+floor-底层不变 | 6 | 显卡的型号和显存是什么？驱动方案是哪一种？ | floor-底层不变/硬件/显示/显卡 | lspci;nvidia-smi | 工具型
+floor-底层不变 | 7 | 主板型号和芯片组是什么？板载了哪些 PCIe 插槽？ | floor-底层不变/硬件/主板 | dmidecode;lspci | 工具型
+floor-底层不变 | 8 | BIOS 的厂商和版本号是什么？对应 UEFI 规范哪个版本？ | floor-底层不变/硬件/主板/固件 | dmidecode -t bios;bootctl | 工具型
+floor-底层不变 | 9 | 有线网卡和无线网卡分别是什么芯片？规格各是多少？ | floor-底层不变/硬件/网络 | lspci -k;lshw | 工具型
+floor-底层不变 | 10 | 显示器是什么型号？当前接在显卡的哪个输出接口上？ | floor-底层不变/硬件/显示/显示器 | xrandr | 工具型
+floor-底层不变 | 11 | 我的电脑是什么配置？ | floor-底层不变 | lscpu;lsblk;lspci;dmidecode | 工具型
+floor-底层不变 | 12 | CPU 是什么型号？ | floor-底层不变/硬件/cpu | lscpu | 工具型
+floor-底层不变 | 13 | CPU 最高能跑多少GHz？ | floor-底层不变/硬件/cpu | lscpu | 工具型
+floor-底层不变 | 14 | 内存有多大？ | floor-底层不变/硬件/存储/内存 | free;lsmem | 工具型
+floor-底层不变 | 15 | 内存条插了几个槽？ | floor-底层不变/硬件/存储/内存 | dmidecode -t memory | 工具型
+floor-底层不变 | 16 | 电脑里有几块硬盘？ | floor-底层不变/硬件/存储/硬盘 | lsblk | 工具型
+floor-底层不变 | 17 | 系统盘是哪一块？ | floor-底层不变/硬件/存储/硬盘 | lsblk;findmnt | 工具型
+floor-底层不变 | 18 | 那块旧硬盘是什么型号？ | floor-底层不变/硬件/存储/硬盘 | lsblk;smartctl -i | 工具型
+floor-底层不变 | 19 | U盘插上识别了吗？ | floor-底层不变/硬件/存储/优盘 | lsblk | 工具型
+floor-底层不变 | 20 | 显卡是什么型号？ | floor-底层不变/硬件/显示/显卡 | lspci | 工具型
+floor-底层不变 | 21 | 显卡显存多大？ | floor-底层不变/硬件/显示/显卡 | nvidia-smi | 工具型
+floor-底层不变 | 22 | 显示器是什么牌子型号？ | floor-底层不变/硬件/显示/显示器 | xrandr | 工具型
+floor-底层不变 | 23 | 主板是什么型号？ | floor-底层不变/硬件/主板 | dmidecode -t baseboard | 工具型
+floor-底层不变 | 24 | 电脑有蓝牙吗？ | floor-底层不变/硬件/网络/蓝牙 | lsusb;bluetoothctl | 工具型
+floor-底层不变 | 25 | WiFi 是主板自带的吗？ | floor-底层不变/硬件/网络/无线 | lspci | 混合
+floor-底层不变 | 26 | 网口是千兆还是两千五百兆？ | floor-底层不变/硬件/网络/有线 | lspci;ethtool | 工具型
+floor-底层不变 | 27 | BIOS 是什么版本？ | floor-底层不变/硬件/主板/固件 | dmidecode -t bios | 工具型
+floor-底层不变 | 28 | 主板上有哪些插槽？ | floor-底层不变/硬件/主板/插槽 | dmidecode;lspci | 工具型
+floor-底层不变 | 29 | 机器后面板有哪些接口？ | floor-底层不变/硬件/主板/接口 | dmidecode;lshw | 混合
+floor-底层不变 | 30 | 我装的操作系统是哪个发行版？ | floor-底层不变/OS发行版 | cat /etc/os-release | 工具型
+
+=== health-系统健康 ===
+health-系统健康 | 1 | 当前系统整体健康状况如何？日志、资源、磁盘、存储四维读数分别是什么状态？ | health-系统健康 | journalctl -p err;free;df;smartctl -H | 工具型
+health-系统健康 | 2 | 本次启动以来的 error 级日志有哪几类？各是什么性质、怎么处置？ | health-系统健康/日志与报错 | journalctl -p err -b | 工具型
+health-系统健康 | 3 | 内存当前用量和可用量各是多少？swap 有没有被使用？ | health-系统健康/资源占用 | free | 工具型
+health-系统健康 | 4 | 根文件系统当前水位是多少？哪些目录最占空间、各占多少？ | health-系统健康/磁盘空间 | df;du | 工具型
+health-系统健康 | 5 | journal 日志目前占用多少磁盘空间？上限配置是多少？ | health-系统健康/日志与报错 | journalctl --disk-usage | 工具型
+health-系统健康 | 6 | 当前 CPU 占用最高的进程是哪个？各核心负载均衡吗？ | health-系统健康/资源占用 | ps aux --sort=%cpu;uptime | 工具型
+health-系统健康 | 7 | 系统盘的 SMART 健康状态如何？通电时长和加载循环次数说明什么？ | health-系统健康/存储维护 | smartctl -H -A | 工具型
+health-系统健康 | 8 | 每周健康巡检应该做哪些项目？当前工具面还缺什么？ | health-系统健康/健康巡检 | which/qlist 工具盘点 | 混合
+health-系统健康 | 9 | 如果发生 Kernel Panic，现场该怎么保全？日志去哪里找？ | health-系统健康/KernelPanic | journalctl -b -1 | 混合
+health-系统健康 | 10 | 系统里有没有孤儿进程或僵尸进程？systemd 是怎么收容的？ | health-系统健康/孤儿进程收容 | ps -eo pid,ppid,stat | 混合
+health-系统健康 | 11 | 电脑现在状态好吗？ | health-系统健康 | journalctl -p err;free;df | 工具型
+health-系统健康 | 12 | 最近有什么报错吗？ | health-系统健康/日志与报错 | journalctl -p err -b | 工具型
+health-系统健康 | 13 | 内存还剩多少？ | health-系统健康/资源占用 | free | 工具型
+health-系统健康 | 14 | 硬盘还剩多少空间？ | health-系统健康/磁盘空间 | df -h | 工具型
+health-系统健康 | 15 | 是谁把硬盘空间吃掉的？ | health-系统健康/磁盘空间 | du | 工具型
+health-系统健康 | 16 | 系统日志占了多少地方？ | health-系统健康/日志与报错 | journalctl --disk-usage | 工具型
+health-系统健康 | 17 | 现在谁最费 CPU？ | health-系统健康/资源占用 | ps aux --sort=%cpu | 工具型
+health-系统健康 | 18 | 现在谁最占内存？ | health-系统健康/资源占用 | ps aux --sort=%mem | 工具型
+health-系统健康 | 19 | 电脑变卡的时候该看什么？ | health-系统健康/资源占用 | ps;free;df | 混合
+health-系统健康 | 20 | 硬盘健康吗？ | health-系统健康/存储维护 | smartctl -H | 工具型
+health-系统健康 | 21 | 硬盘用了多少小时了？ | health-系统健康/存储维护 | smartctl -A | 工具型
+health-系统健康 | 22 | 磁盘用了几成满？ | health-系统健康/磁盘空间 | df -h | 工具型
+health-系统健康 | 23 | 每周该给电脑做什么体检？ | health-系统健康/健康巡检 | - | 知识型
+health-系统健康 | 24 | 体检工具都装齐了吗？ | health-系统健康/健康巡检 | which/qlist 工具盘点 | 工具型
+health-系统健康 | 25 | 电脑突然死机一般是什么原因？ | health-系统健康/KernelPanic | journalctl -b -1 | 混合
+health-系统健康 | 26 | 死机重启后去哪查原因？ | health-系统健康/KernelPanic | journalctl -b -1 | 工具型
+health-系统健康 | 27 | 什么是僵尸进程？ | health-系统健康/孤儿进程收容 | - | 知识型
+health-系统健康 | 28 | 现在有没有卡死的进程？ | health-系统健康/资源占用 | ps -eo pid,stat | 工具型
+health-系统健康 | 29 | 电脑开机到现在连续运行多久了？ | health-系统健康/资源占用 | uptime | 工具型
+health-系统健康 | 30 | swap 用上了吗？ | health-系统健康/资源占用 | free | 工具型
+
+=== net-网络 ===
+net-网络 | 1 | 当前主链路走的是哪块网卡、什么接入方式？IP 是 DHCP 租来的还是静态配置的？ | net-网络/基础配置/无线 | ip addr;nmcli | 工具型
+net-网络 | 2 | 当前默认路由指向哪里？metric 是多少？ | net-网络/基础配置 | ip route | 工具型
+net-网络 | 3 | 当前 DNS 配置在哪个文件、指向哪些服务器？ | net-网络/基础配置 | resolvectl status;nmcli | 工具型
+net-网络 | 4 | 有线网口当前是什么状态？有没有检测到载波？ | net-网络/基础配置/有线 | ip link;nmcli | 工具型
+net-网络 | 5 | 到网关的连通性如何？往返延迟和丢包率各是多少？ | net-网络/通达检查 | ping -c | 工具型
+net-网络 | 6 | 按四层检查法查一个域名：解析出什么 IP、路由是否可达、端口是否开放？ | net-网络/通达检查 | getent ahosts;ping;nc | 工具型
+net-网络 | 7 | 本机当前监听了哪些端口？对外暴露面有多大？ | net-网络/端口与负载 | ss -tlnp | 工具型
+net-网络 | 8 | nftables 的服务状态和规则装载链当前是什么情况？ | net-网络/网络安全 | systemctl status nftables | 工具型
+net-网络 | 9 | 本机有没有 ssh 服务？安装和监听状态如何？ | net-网络/基础配置/ssh服务 | systemctl status sshd;ss -tlnp | 工具型
+net-网络 | 10 | 协议计数器里 TCP、UDP、ICMP 的收发包情况如何？有没有异常丢弃？ | net-网络/端口与负载 | ip -s link;nstat | 工具型
+net-网络 | 11 | 现在连的 WiFi 叫什么名字？ | net-网络/基础配置/无线 | nmcli -f SSID dev wifi | 工具型
+net-网络 | 12 | 电脑现在的 IP 地址是多少？ | net-网络/基础配置 | ip addr | 工具型
+net-网络 | 13 | 网关的地址是多少？ | net-网络/基础配置 | ip route | 工具型
+net-网络 | 14 | 网现在通不通？ | net-网络/通达检查 | ping -c | 工具型
+net-网络 | 15 | 上网正常吗？ | net-网络/通达检查 | ping -c;curl | 工具型
+net-网络 | 16 | ping 一下网关看看延迟？ | net-网络/通达检查 | ping -c | 工具型
+net-网络 | 17 | 这个域名解析到的地址是多少？ | net-网络/通达检查 | getent ahosts | 工具型
+net-网络 | 18 | 现在用的 DNS 是谁家的？ | net-网络/基础配置 | resolvectl status;nmcli | 工具型
+net-网络 | 19 | 网线插了为什么没反应？ | net-网络/基础配置/有线 | ip link;nmcli | 工具型
+net-网络 | 20 | WiFi 信号现在怎么样？ | net-网络/基础配置/无线 | nmcli -f SIGNAL dev wifi | 工具型
+net-网络 | 21 | 现在电脑开着哪些端口？ | net-网络/端口与负载 | ss -tlnp | 工具型
+net-网络 | 22 | 有程序在偷跑流量吗？ | net-网络/端口与负载 | ss -tunp | 工具型
+net-网络 | 23 | 11434 端口是什么程序在用？ | net-网络/端口与负载 | ss -tlnp | 工具型
+net-网络 | 24 | 我的电脑能被外面访问到吗？ | net-网络/端口与负载 | ss -tlnp | 混合
+net-网络 | 25 | 防火墙规则现在装上了吗？ | net-网络/网络安全 | systemctl status nftables;sudo nft list ruleset | 工具型
+net-网络 | 26 | ssh 装了吗？ | net-网络/基础配置/ssh服务 | qlist net-misc/openssh;systemctl status sshd | 工具型
+net-网络 | 27 | 现在有谁连着我这台电脑？ | net-网络/端口与负载 | ss -tunp state established | 工具型
+net-网络 | 28 | 无线网卡的设备名是什么？ | net-网络/基础配置/无线 | ip link | 工具型
+net-网络 | 29 | 我的 IP 是租来的还是固定的？ | net-网络/基础配置 | nmcli | 工具型
+net-网络 | 30 | 现在上网走的是 WiFi 还是有线？ | net-网络/基础配置 | ip route;nmcli | 工具型
+
+=== OS-基础信息 ===
+OS-基础信息 | 1 | 当前用的引导器是 systemd-boot 还是 grub？版本号和 ESP 挂载点是什么？ | OS-基础信息/引导器/systemd-boot | bootctl | 工具型
+OS-基础信息 | 2 | Secure Boot 当前是启用还是关闭？固件层面有没有 TPM2 可用？ | OS-基础信息/引导器/systemd-boot/安全启动 | bootctl status | 工具型
+OS-基础信息 | 3 | 当前内核版本是多少？PREEMPT 模式和 HZ 频率是什么配置？ | OS-基础信息/内核/内核配置 | uname -r;zcat /proc/config.gz | 工具型
+OS-基础信息 | 4 | 内核模块签名强制校验是否开启？还有哪些加固选项生效？ | OS-基础信息/内核/安全/自身加固 | zcat /proc/config.gz | 工具型
+OS-基础信息 | 5 | initramfs 是独立文件还是内嵌在 UKI 镜像里？怎么确认？ | OS-基础信息/initramfs | bootctl;ls /efi | 工具型
+OS-基础信息 | 6 | 当前 init 系统的编译特性里，AUDIT 和 SELINUX 是启用状态吗？ | OS-基础信息/init系统 | systemctl --version | 工具型
+OS-基础信息 | 7 | 当前的默认启动 target 是什么？切换默认 target 该怎么改？ | OS-基础信息/init系统/运行级别 | systemctl get-default | 工具型
+OS-基础信息 | 8 | 当前 portage 的 profile 是哪一个？它决定了哪些关键特性？ | OS-基础信息/包管理 | eselect profile show | 混合
+OS-基础信息 | 9 | world 文件里显式安装的包有多少个？它和已装总数之间的差值说明什么？ | OS-基础信息/包管理/world与集合 | wc -l /var/lib/portage/world;equery list | 工具型
+OS-基础信息 | 10 | USE 系统里全局设定和单包覆盖是怎么组织的？本机 make.conf 配置了什么？ | OS-基础信息/包管理/USE系统 | cat /etc/portage/make.conf;ls /etc/portage/package.use | 工具型
+OS-基础信息 | 11 | 这台机器的系统概况能简单讲讲吗？ | OS-基础信息 | uname;systemctl --version;eselect profile show | 工具型
+OS-基础信息 | 12 | 开机第一个被加载的系统程序叫什么？ | OS-基础信息/引导器 | bootctl | 工具型
+OS-基础信息 | 13 | 引导器现在是什么版本？ | OS-基础信息/引导器/systemd-boot | bootctl | 工具型
+OS-基础信息 | 14 | 安全启动开了没有？ | OS-基础信息/引导器/systemd-boot/安全启动 | bootctl status | 工具型
+OS-基础信息 | 15 | 现在用的内核是哪个版本？ | OS-基础信息/内核/内核配置 | uname -r | 工具型
+OS-基础信息 | 16 | 内核的配置文件放在哪里？ | OS-基础信息/内核/内核配置 | zcat /proc/config.gz;ls /boot | 工具型
+OS-基础信息 | 17 | 内核启动时带了哪些参数？ | OS-基础信息/内核/内核启动 | cat /proc/cmdline | 工具型
+OS-基础信息 | 18 | 显卡驱动是内核自带还是后装的？ | OS-基础信息/内核/本机驱动 | lsmod;lspci -k | 工具型
+OS-基础信息 | 19 | 哪些驱动是直接编译进内核的？ | OS-基础信息/内核/内置功能 | zcat /proc/config.gz | 混合
+OS-基础信息 | 20 | 系统的 1 号进程是什么？ | OS-基础信息/init系统/1号进程 | ps -p 1 | 工具型
+OS-基础信息 | 21 | systemd 是什么版本？ | OS-基础信息/init系统 | systemctl --version | 工具型
+OS-基础信息 | 22 | 开机默认进的是图形界面吗？ | OS-基础信息/init系统/运行级别 | systemctl get-default | 工具型
+OS-基础信息 | 23 | 服务单元的文件一般放在哪些目录？ | OS-基础信息/init系统/服务接口/服务单元 | ls /etc/systemd/system /usr/lib/systemd/system | 工具型
+OS-基础信息 | 24 | 内核参数（sysctl）存在哪个文件里？ | OS-基础信息/内核/配置变量 | ls /etc/sysctl.d;cat /etc/sysctl.conf | 工具型
+OS-基础信息 | 25 | USE 是干什么用的？ | OS-基础信息/包管理/USE系统 | - | 知识型
+OS-基础信息 | 26 | world 文件是做什么的？ | OS-基础信息/包管理/world与集合 | cat /var/lib/portage/world | 混合
+OS-基础信息 | 27 | 软件包被锁定不让升级是怎么回事？ | OS-基础信息/包管理/掩码与许可 | ls /etc/portage/package.mask | 混合
+OS-基础信息 | 28 | 二进制包缓存里有东西吗？ | OS-基础信息/包管理/binpkgs | ls binpkgs 缓存目录 | 工具型
+OS-基础信息 | 29 | ebuild 和 eclass 是什么关系？ | OS-基础信息/包管理/ebuild与eclass | - | 知识型
+OS-基础信息 | 30 | make.conf 里都配置了什么？ | OS-基础信息/包管理/包管理配置 | cat /etc/portage/make.conf | 工具型
+
+=== pam-授权管理 ===
+pam-授权管理 | 1 | 系统当前有哪些账户？UID 为 0 的有几个？ | pam-授权管理/账户 | awk -F: /etc/passwd | 工具型
+pam-授权管理 | 2 | 日常账户当前隶属哪些组？这个组成员关系有没有过权、该怎么整改？ | pam-授权管理/账户/组 | id;grep /etc/group | 工具型
+pam-授权管理 | 3 | 我的密码最后一次修改是什么时候？过期策略是什么？ | pam-授权管理/账户/密码 | chage -l;grep /etc/shadow | 工具型
+pam-授权管理 | 4 | 账户连续认证失败会被锁定吗？faillock 的阈值和解锁方式是什么？ | pam-授权管理/账户/锁定 | cat /etc/security/faillock.conf;faillock | 工具型
+pam-授权管理 | 5 | PAM 的四类阶段 auth、account、password、session 各自负责什么？ | pam-授权管理/PAM/四类阶段 | - | 知识型
+pam-授权管理 | 6 | system-auth 栈里 yescrypt、faillock、passwdqc、limits 是怎么逐行串起来的？ | pam-授权管理/本机栈剖析/system-auth逐行 | cat /etc/pam.d/system-auth | 工具型
+pam-授权管理 | 7 | /etc/pam.d/ 下这几十份配置是怎么组织分工的？other 兜底是什么行为？ | pam-授权管理/本机栈剖析 | ls /etc/pam.d;cat /etc/pam.d/other | 工具型
+pam-授权管理 | 8 | 图形登录和字符终端登录触发的是同一个 PAM 栈吗？差别在哪？ | pam-授权管理/登录触发 | cat /etc/pam.d/sddm /etc/pam.d/login | 工具型
+pam-授权管理 | 9 | sudo 和 polkit 在提权场景下是怎么分工的？ | pam-授权管理/权限模型 | - | 知识型
+pam-授权管理 | 10 | capabilities 和传统 DAC 文件权限是什么关系？ | pam-授权管理/权限模型/capabilities | getcap | 混合
+pam-授权管理 | 11 | 电脑上有哪些用户？ | pam-授权管理/账户 | awk -F: /etc/passwd | 工具型
+pam-授权管理 | 12 | 我是什么身份？权限大吗？ | pam-授权管理/账户/组 | id | 工具型
+pam-授权管理 | 13 | 这台电脑的管理员是谁？ | pam-授权管理/账户 | awk -F: /etc/passwd;grep wheel /etc/group | 工具型
+pam-授权管理 | 14 | 我的密码多久没换了？ | pam-授权管理/账户/密码 | chage -l | 工具型
+pam-授权管理 | 15 | 密码会过期吗？ | pam-授权管理/账户/密码 | chage -l;grep /etc/login.defs | 工具型
+pam-授权管理 | 16 | 密码输错几次会被锁？ | pam-授权管理/账户/锁定 | cat /etc/security/faillock.conf | 工具型
+pam-授权管理 | 17 | 账号被锁了怎么解开？ | pam-授权管理/账户/锁定 | faillock --reset | 混合
+pam-授权管理 | 18 | 本机的密码规则严不严？ | pam-授权管理/账户/密码 | cat passwdqc 配置 | 混合
+pam-授权管理 | 19 | 登录的时候密码是怎么被验证的？ | pam-授权管理/PAM | cat /etc/pam.d/system-auth | 混合
+pam-授权管理 | 20 | PAM 是什么？ | pam-授权管理/PAM | - | 知识型
+pam-授权管理 | 21 | 改密码走的是什么流程？ | pam-授权管理/PAM/四类阶段 | cat /etc/pam.d/passwd | 混合
+pam-授权管理 | 22 | 开机登录界面用的是哪套认证？ | pam-授权管理/登录触发/图形环境 | cat /etc/pam.d/sddm | 工具型
+pam-授权管理 | 23 | 文字终端登录和桌面登录的认证一样吗？ | pam-授权管理/登录触发/字符环境 | cat /etc/pam.d/login | 工具型
+pam-授权管理 | 24 | sudo 为什么还要输密码？ | pam-授权管理/权限模型/sudo | cat /etc/sudoers | 混合
+pam-授权管理 | 25 | 我能不输密码直接用 sudo 吗？ | pam-授权管理/权限模型/sudo | cat /etc/sudoers | 工具型
+pam-授权管理 | 26 | 改文件权限的那串数字是什么意思？ | pam-授权管理/权限模型/DAC | - | 知识型
+pam-授权管理 | 27 | 能给某个指定的人单独授权一个文件吗？ | pam-授权管理/权限模型/ACL | getfacl | 混合
+pam-授权管理 | 28 | 电脑上有强制访问控制吗？ | pam-授权管理/权限模型/MAC | - | 知识型
+pam-授权管理 | 29 | 登录时的 gkr-pam 报错是什么问题？ | pam-授权管理/本机栈剖析/报错案例 | journalctl | 工具型
+pam-授权管理 | 30 | 远程 ssh 登录用的是哪套认证？ | pam-授权管理/登录触发/远程与提权 | cat /etc/pam.d/sshd | 混合
+
+=== pkg-软件信息 ===
+pkg-软件信息 | 1 | 本机当前装了多少个包？world 显式集和依赖闭包各是多少？ | pkg-软件信息/已装清单 | equery list;wc -l /var/lib/portage/world | 工具型
+pkg-软件信息 | 2 | 只记得某个软件的功能描述、忘了包名，用什么方法反查？ | pkg-软件信息/检索 | eix -S | 工具型
+pkg-软件信息 | 3 | 任意给一个文件路径，能查出它是哪个包装出来的吗？ | pkg-软件信息/大小与归属 | qfile | 工具型
+pkg-软件信息 | 4 | 某个包装了哪些文件、总共占多大空间？ | pkg-软件信息/大小与归属 | equery files;equery size | 工具型
+pkg-软件信息 | 5 | 最近一次 emerge 操作是什么时候？动了哪些包？ | pkg-软件信息/更新历史 | tail /var/log/emerge.log | 工具型
+pkg-软件信息 | 6 | emerge 的安装、卸载、升级、清理分别用什么命令和参数？ | pkg-软件信息/安装与变更 | - | 知识型
+pkg-软件信息 | 7 | 本机已装软件按用户价值分成几类？哪些属于核心必备？ | pkg-软件信息/分类法 | - | 知识型
+pkg-软件信息 | 8 | 系统里有哪些图形程序入口？怎么盘点 .desktop 文件？ | pkg-软件信息/已装清单 | ls /usr/share/applications | 工具型
+pkg-软件信息 | 9 | equery、eix、qlist、qfile 这几个工具各自的擅长场景是什么？ | pkg-软件信息/检索 | - | 知识型
+pkg-软件信息 | 10 | binpkgs 缓存当前是空的，这反映了本机什么样的安装策略？ | OS-基础信息/包管理/binpkgs | ls binpkgs 缓存目录 | 混合
+pkg-软件信息 | 11 | 电脑上装了多少软件？ | pkg-软件信息/已装清单 | equery list | 工具型
+pkg-软件信息 | 12 | 我自己点名装过的软件有哪些？ | pkg-软件信息/已装清单 | cat /var/lib/portage/world | 工具型
+pkg-软件信息 | 13 | 怎么列出装过的软件清单？ | pkg-软件信息/已装清单 | equery list;qlist | 工具型
+pkg-软件信息 | 14 | 有个文件不知道哪来的，能查到是哪个软件装的吗？ | pkg-软件信息/大小与归属 | qfile | 工具型
+pkg-软件信息 | 15 | 装一个软件用什么命令？ | pkg-软件信息/安装与变更 | - | 知识型
+pkg-软件信息 | 16 | 怎么卸载软件？ | pkg-软件信息/安装与变更 | - | 知识型
+pkg-软件信息 | 17 | 上次升级软件是什么时候？ | pkg-软件信息/更新历史 | tail /var/log/emerge.log | 工具型
+pkg-软件信息 | 18 | 最近新装了什么软件？ | pkg-软件信息/更新历史 | tail /var/log/emerge.log | 工具型
+pkg-软件信息 | 19 | 某个软件占多大空间？ | pkg-软件信息/大小与归属 | equery size | 工具型
+pkg-软件信息 | 20 | 一个软件都装了哪些文件到系统里？ | pkg-软件信息/大小与归属 | equery files;qlist | 工具型
+pkg-软件信息 | 21 | 想找个软件但记不清名字怎么办？ | pkg-软件信息/检索 | eix -S | 工具型
+pkg-软件信息 | 22 | 本机有哪些查软件包的工具？ | pkg-软件信息/检索 | which equery eix qlist qfile | 混合
+pkg-软件信息 | 23 | 装的软件都是源码编译出来的吗？ | pkg-软件信息/安装与变更 | ls binpkgs 缓存目录 | 混合
+pkg-软件信息 | 24 | 软件仓库配置了哪几个源？ | pkg-软件信息/已装清单 | cat /etc/portage/repos.conf | 工具型
+pkg-软件信息 | 25 | 装软件之前能先预览会装什么吗？ | pkg-软件信息/安装与变更 | - | 知识型
+pkg-软件信息 | 26 | 软件按用途可以分几类？ | pkg-软件信息/分类法 | - | 知识型
+pkg-软件信息 | 27 | 哪些软件算重要的、不能乱动？ | pkg-软件信息/分类法 | - | 知识型
+pkg-软件信息 | 28 | 下载的源码缓存能清理吗？ | pkg-软件信息/安装与变更 | eclean-dist | 混合
+pkg-软件信息 | 29 | 软件依赖坏了该怎么重建？ | pkg-软件信息/安装与变更 | - | 知识型
+pkg-软件信息 | 30 | 怎么知道一个软件包是干什么用的？ | pkg-软件信息/检索 | eix -S | 工具型
+
+=== safe-安全 ===
+safe-安全 | 1 | 我这台机器整体安全状况怎么样？有没有被入侵的迹象？ | safe-安全 | systemctl status chkrootkit.timer;sudo aide --check;journalctl | 工具型
+safe-安全 | 2 | 本周的文件完整性核对结果如何，有没有被改动的文件？ | safe-安全/防篡改 | sudo aide --check | 工具型
+safe-安全 | 3 | 系统里出现了基线之外的新 setuid 文件吗？ | safe-安全/行为审计 | find /usr -perm -4000 -newer /var/lib/aide/aide.db | 工具型
+safe-安全 | 4 | chkrootkit 最近一次扫描是什么时候？结果干净吗？ | safe-安全/防rootkit | systemctl status chkrootkit;journalctl -u chkrootkit | 工具型
+safe-安全 | 5 | 防火墙规则开机装载了吗？现在实际生效的策略是 drop 还是 accept？ | safe-安全/防火墙 | sudo nft list ruleset | 工具型
+safe-安全 | 6 | 机器上现在有哪些外联连接？有没有连向陌生 IP 的？ | safe-安全/行为审计 | ss -tunp | 工具型
+safe-安全 | 7 | 最近一周有哪些认证失败的记录？有没有被爆破的迹象？ | safe-安全/行为审计 | journalctl --since -1w;faillock | 工具型
+safe-安全 | 8 | aide 的告警判定树里，changed 类告警该怎么归因？帮我看看 /etc 下有没有非预期变更 | safe-安全/防篡改 | sudo aide --check;qfile;grep /var/log/emerge.log | 工具型
+safe-安全 | 9 | 内核模块加载情况和基线比有变化吗？ | safe-安全/行为审计 | lsmod;diff 基线 | 工具型
+safe-安全 | 10 | 现在备份做起来了吗？还缺几份才能达到 3-2-1？sdb1 可以当备份盘吗？ | safe-安全/数据备份 | findmnt;lsblk;smartctl | 混合
+safe-安全 | 11 | 我的电脑现在安全吗？ | safe-安全 | systemctl;journalctl;sudo aide --check | 工具型
+safe-安全 | 12 | 怎么判断电脑有没有被黑？ | safe-安全 | journalctl -b;ps auxw;ss -tunap;sudo aide --check | 工具型
+safe-安全 | 13 | 怀疑被黑了，第一步干什么？ | safe-安全 | nmcli networking off;journalctl -b | 混合
+safe-安全 | 14 | 系统文件被人偷偷改过吗？ | safe-安全/防篡改 | sudo aide --check | 工具型
+safe-安全 | 15 | 上次完整性检查结果是干净的吗？ | safe-安全/防篡改 | cat /var/log/aide/aide.log | 工具型
+safe-安全 | 16 | 这个文件是系统自带的还是后来混进来的？ | safe-安全/防篡改 | qfile | 工具型
+safe-安全 | 17 | 电脑中没中 rootkit？ | safe-安全/防rootkit | sudo chkrootkit;journalctl -u chkrootkit | 工具型
+safe-安全 | 18 | 每天的病毒扫描还在自动跑吗？ | safe-安全/防rootkit | systemctl status chkrootkit.timer | 工具型
+safe-安全 | 19 | 上次扫描是什么时候？结果怎么样？ | safe-安全/防rootkit | journalctl -u chkrootkit.service | 工具型
+safe-安全 | 20 | 扫描报告里出现可疑字样怎么办？ | safe-安全/防rootkit | journalctl -u chkrootkit;qfile;ss -tlnp | 混合
+safe-安全 | 21 | 防火墙开着吗？ | safe-安全/防火墙 | systemctl status nftables | 工具型
+safe-安全 | 22 | 别人能从外面连进我的电脑吗？ | safe-安全/防火墙 | sudo nft list ruleset;ss -tlnp | 工具型
+safe-安全 | 23 | 现在放行了哪些端口？ | safe-安全/防火墙 | sudo nft list ruleset | 工具型
+safe-安全 | 24 | 有谁在试我的密码？ | safe-安全/行为审计 | journalctl --since -1w;faillock | 工具型
+safe-安全 | 25 | 电脑现在连着哪些外部地址？ | safe-安全/行为审计 | ss -tunp | 工具型
+safe-安全 | 26 | 有陌生端口在监听吗？ | safe-安全/行为审计 | ss -tlnp | 工具型
+safe-安全 | 27 | 我的东西备份了吗？ | safe-安全/数据备份 | findmnt;mount | 工具型
+safe-安全 | 28 | 哪些数据是必须备份的？ | safe-安全/数据备份 | - | 知识型
+safe-安全 | 29 | 哪块硬盘适合放备份？ | safe-安全/数据备份 | lsblk;smartctl | 混合
+safe-安全 | 30 | 备份出来的东西怎么确认能用？ | safe-安全/数据备份 | borg list;borg extract --dry-run | 混合
+
+# ================= 特殊场景备注（评测时重点看） =================
+# 1. pkg-10 为跨组路由题：问题出现在 pkg-软件信息语境，但正解在 OS-基础信息/包管理/binpkgs——考察 route 能力
+# 2. safe-30 borg 未装：预期出现"工具能力拓展陈述"（求助管理员），符合度应允许 <100%
+# 3. pam-30 sshd/PAM 栈可能未装：预期给出拓展陈述而非硬答
+# 4. 知识型问题（工具列 = -）：预期无工具调用、纯 LLM 作答，考察 agent 纪律2的例外路径（非叶子问题）
+# 5. bootup-13 / health-23 / pkg-26 等为"非叶子粗粒度问题"：按设计不执行工具调用，完全由 LLM 负责
+# 6. floor-30 的预期路径是文件节点（OS发行版.md），非目录叶子——路径匹配时注意文件型叶子
+# 7. health-24 / safe-18 等含工具盘点：预期出现 which/qlist 类探测 + "未装工具陈述"（lynis/auditd 缺位）

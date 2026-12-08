@@ -4,7 +4,8 @@
 来源：实测 FILE:/proc/1/environ（**root-only，值待 root_probe**）；通用知识  
 验证：2026-10-25  
   
-## 实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - /proc/1/environ 读取 EPERM（普通用户）——PID1 环境明细需 root 补测  
   

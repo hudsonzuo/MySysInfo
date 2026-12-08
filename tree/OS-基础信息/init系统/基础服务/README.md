@@ -6,7 +6,9 @@
     
 定义：由 /usr/lib/systemd/system/*.target（包安装层）静态拉起的**基础守护集**——系统成立所需，区别于用户层（default.target.wants/ollama）与自建（basic.target.wants/nftables-load）。    
     
-## sysinit.target.wants（32 项实测，按职能分组）    
+## 历史实测（快照，勿作现状）
+> 原分区：sysinit.target.wants（32 项实测，按职能分组）
+快照日期：2026-10-25
     
 | 职能 | 服务 |    
 |---|---|    
@@ -17,7 +19,9 @@
 | 挂载 | hugepages/mqueue/fuse-connections/config/debug/tracing + binfmt_misc automount |    
 | 杂项 | random-seed、boot-random-seed、machine-id-commit、firstboot、hibernate-clear、ask-password-console.path、update-utmp、update-done、repart、**dracut-shutdown**（关机回 initramfs 清理） |    
     
-## sockets.target.wants（19 项实测）    
+## 历史实测（快照，勿作现状）
+> 原分区：sockets.target.wants（19 项实测）
+快照日期：2026-10-25
     
 - **dbus.socket** + systemd 全家按需激活 socket：journald×3（socket/dev-log/journalctl）、logind-varlink、coredump、hostnamed、machined、creds、udevd×3、repart、sysext…    
 - 即"按需激活"原则的实例库（原理 → [1号进程/启动服务/](../1号进程/启动服务/)）    

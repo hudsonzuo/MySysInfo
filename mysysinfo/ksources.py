@@ -170,3 +170,179 @@ def runtime_values() -> dict[str, str]:
     except OSError:
         pass
     return vals
+
+
+# ═══════════════════════════════════════════════════════════════════
+# L2 值域表提取（v2.7 §5.4.5，阶段一）
+# ═══════════════════════════════════════════════════════════════════
+
+_HELP_CACHE = Path(tempfile.gettempdir()) / "mysysinfo-ksources"
+
+
+def help_text(name: str) -> str | None:
+    """运行 `<bin> --help`，缓存输出。多数工具 --help 返回 exit 0~2 均可接受。"""
+    cache = _HELP_CACHE / f"help-{name}.txt"
+    if cache.is_file():
+        try:
+            return cache.read_text(encoding="utf-8", errors="replace") or None
+        except OSError:
+            return None
+    exe = shutil.which(name)
+    if not exe:
+        return None
+    try:
+        r = subprocess.run(
+            [name, "--help"], capture_output=True, text=True, timeout=5,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    if not out.strip() or len(out) > 8192:
+        return None
+    _HELP_CACHE.mkdir(parents=True, exist_ok=True)
+    try:
+        cache.write_text(out[:8192], encoding="utf-8")
+    except OSError:
+        pass
+    return out[:8192]
+
+
+# 值域提取正则族：
+_P_PIPE_VALS = re.compile(r"(\w[\w-]*)\s*[:=]?\s*(\{[^}]+\})", re.M)       # flag={v1|v2|...}
+_P_LSBLK_COLS = re.compile(r"^Available output columns:\s*\n((?:\s+\S+.*\n?)+)", re.M | re.I)
+_P_SORT_KEYS = re.compile(r"^sort\s+by[:\s]+((?:[%\w][%\w\s,]*))", re.M | re.I)
+_P_SS_STATES = re.compile(r"TCP-STATES\s*:=\s*\{(.+)\}", re.M)
+_P_UNIT_TYPES = re.compile(r"^Available unit types:\s*\n((?:\w+\s*\n)+)", re.M | re.I)
+_P_STD_FMT = re.compile(r"^ +(%\w+|[a-z_]+) +[A-Z%]", re.M)                # man 标准格式列
+
+
+def _extract_pipe_values(text: str) -> dict[str, list[str]]:
+    """从 {v1|v2|...} 语法提取（ss --help 的 STATE-FILTER 形态）。"""
+    domains: dict[str, list[str]] = {}
+    for m in _P_PIPE_VALS.finditer(text):
+        key, raw = m.group(1), m.group(2)
+        vals = [v.strip() for v in raw.strip("{}").split("|") if v.strip()]
+        vals = [v for v in vals if not v.startswith("<") and "{" not in v]
+        if len(vals) >= 2 and key not in domains:
+            domains[key] = vals[:30]
+    return domains
+
+
+def _extract_lsblk_columns(text: str) -> dict[str, list[str]]:
+    """lsblk --help 的 'Available output columns:' 列表。"""
+    m = _P_LSBLK_COLS.search(text)
+    if not m:
+        return {}
+    cols = [ln.split()[0] for ln in m.group(1).splitlines() if ln.strip()]
+    return {"-o": cols} if len(cols) >= 5 else {}
+
+
+def _extract_ps_sort_keys(man: str) -> dict[str, list[str]]:
+    """man ps 的标准格式说明符节（Code 列）——排序/输出共用取值域。"""
+    # 找到 STANDARD FORMAT SPECIFIERS 到 OBSOLETE 之间的表
+    start = re.search(r"^STANDARD FORMAT SPECIFIERS\s*$", man, re.M)
+    if not start:
+        return {}
+    end = re.search(r"^OBSOLETE\s|^AIX\s", man[start.end():], re.M)
+    section = man[start.end():start.end() + (end.start() if end else 20000)]
+    keys = _P_STD_FMT.findall(section)
+    keys = sorted(set(k for k in keys if len(k) >= 2 and not k.isupper()))
+    # 保留 %cpu/%mem 等带 % 前缀的 + 纯小写的
+    return {"--sort": keys, "-o": keys} if len(keys) >= 10 else {}
+
+
+def _extract_ss_states(help_out: str) -> dict[str, list[str]]:
+    """ss --help 的 TCP-STATES := {established|...} 形态。"""
+    m = _P_SS_STATES.search(help_out)
+    if not m:
+        return {}
+    raw = m.group(1)
+    states = [s.strip() for s in raw.split("|") if s.strip()]
+    states = [s for s in states if "-" not in s or s in
+              ("time-wait", "close-wait", "last-ack", "fin-wait-1", "fin-wait-2", "syn-sent", "syn-recv")]
+    return {"state": states} if len(states) >= 3 else {}
+
+
+def _extract_unit_types(text: str) -> dict[str, list[str]]:
+    """systemctl -t help 的 'Available unit types:' 列表。"""
+    m = _P_UNIT_TYPES.search(text)
+    if not m:
+        return {}
+    types = [ln.strip() for ln in m.group(1).splitlines() if ln.strip()]
+    return {"-t": types, "--type": types} if len(types) >= 3 else {}
+
+
+def value_domains(name: str) -> dict[str, list[str]]:
+    """L2 值域表提取（v2.7 §5.4.5 阶段一）。
+
+    双源：--help 输出 + man 页（SYNOPSIS/OPTIONS 段）。
+    返回 {flag/子命令: [合法值]}——L1 enum 构建与 L4 校验的权威数据源。
+    提取失败返回 {}（S2 走自由文本降级路径）。
+    """
+    domains: dict[str, list[str]] = {}
+    h = help_text(name) or ""
+    man = man_text(name) or ""
+
+    # 通用管道值提取（覆盖 ss 的 STATE-FILTER 形态等）
+    for k, v in _extract_pipe_values(h + "\n" + man).items():
+        domains.setdefault(k, v)
+
+    # 工具特定模式
+    if name == "lsblk":
+        # lsblk --list-columns 是独立子命令
+        cols_cache = _HELP_CACHE / "cols-lsblk.txt"
+        cols_text = ""
+        if cols_cache.is_file():
+            cols_text = cols_cache.read_text(encoding="utf-8", errors="replace")
+        else:
+            try:
+                r = subprocess.run(["lsblk", "--list-columns"],
+                                   capture_output=True, text=True, timeout=5,
+                                   env={**os.environ, "LC_ALL": "C", "LANG": "C"})
+                cols_text = r.stdout or ""
+                _HELP_CACHE.mkdir(parents=True, exist_ok=True)
+                cols_cache.write_text(cols_text, encoding="utf-8")
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        if cols_text:
+            cols = [ln.strip().split()[0] for ln in cols_text.splitlines()
+                    if ln.strip() and ln.strip()[0].isupper()]
+            if len(cols) >= 5:
+                domains["-o"] = cols
+                domains["--output"] = cols
+    elif name == "ps":
+        domains.update(_extract_ps_sort_keys(man))
+    elif name == "ss":
+        domains.update(_extract_ss_states(h))
+    elif name == "systemctl":
+        # systemctl -t help 产出
+        cache = _HELP_CACHE / f"types-{name}.txt"
+        types_text = ""
+        if cache.is_file():
+            types_text = cache.read_text(encoding="utf-8", errors="replace")
+        else:
+            try:
+                r = subprocess.run(["systemctl", "list-units", "-t", "help"],
+                                   capture_output=True, text=True, timeout=5,
+                                   env={**os.environ, "LC_ALL": "C"})
+                types_text = r.stdout or ""
+                _HELP_CACHE.mkdir(parents=True, exist_ok=True)
+                cache.write_text(types_text, encoding="utf-8")
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        domains.update(_extract_unit_types(types_text))
+
+    return domains
+
+
+def format_domains(domains: dict[str, list[str]], limit_per_flag: int = 20) -> str:
+    """L2 行式值域材料——S2 prompt 尾部的许可清单（«» 标记）+ L1 enum 构建源。"""
+    if not domains:
+        return ""
+    lines = []
+    for flag, vals in sorted(domains.items()):
+        shown = vals[:limit_per_flag]
+        more = f"…(+{len(vals) - limit_per_flag})" if len(vals) > limit_per_flag else ""
+        lines.append(f"«{flag}»: {' | '.join(shown)}{more}")
+    return "\n".join(lines)

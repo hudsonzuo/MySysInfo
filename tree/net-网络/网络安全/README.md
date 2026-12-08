@@ -5,7 +5,9 @@
 来源：实测 TOOL:systemctl, journalctl, nft（需 root）；FILE:/var/lib/nftables/rules-save, /etc/nftables.conf  
 验证：2026-10-26  
   
-## 当前环境实测（⚠ 修正 10-24 旧记录"防火墙未启用"）  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测
+快照日期：2026-10-26
   
 | 服务 | 状态 | 实况 |  
 |---|---|---|  
@@ -13,7 +15,7 @@
 | **nftables-load.service** | enabled，**开机成功执行**（10-24 17:41:19，Result=success） | 从 `/var/lib/nftables/rules-save` **装载了规则** |  
 | nftables-store.service | enabled | 停机/变更时回存规则（Gentoo 的 load/store 对） |  
   
-- 结论：**规则实际已装载**，"未启用防火墙"为误判（旧记录只看了 nftables.service）  
+- 结论：**规则实际已装载**（快照当时）  
 - ⚠ 待办：规则**内容**需 root 核实——`sudo nft list ruleset`（对照预期：入站默认策略、放行 established/related）  
   
 ## 通用知识  

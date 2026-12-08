@@ -3,7 +3,17 @@ from types import SimpleNamespace
 
 from pydantic import BaseModel
 
-from mysysinfo.llm import LLMError, chat_structured
+from mysysinfo.llm import LLMError, chat_structured, make_client
+from mysysinfo import config
+
+
+def _ollama_ok() -> bool:
+    try:
+        client = make_client(timeout_s=3)
+        client.list()
+        return True
+    except Exception:
+        return False
 
 
 class Demo(BaseModel):
@@ -61,6 +71,45 @@ class TestChatStructured(unittest.TestCase):
         with self.assertRaises(LLMError):
             chat_structured(Demo, "sys", "usr", client=c, retries=0)
         self.assertEqual(c.calls, 1)
+
+    def test_format_schema_override(self):
+        # L1（v2.7）：format_schema 覆盖默认 model_json_schema
+        c = FakeClient(['{"a": 42}'])
+        custom = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
+        out = chat_structured(Demo, "sys", "usr", client=c, format_schema=custom)
+        self.assertEqual(out.a, 42)
+        self.assertEqual(c.last_kwargs["format"], custom)
+
+
+class TestEnumInduction(unittest.TestCase):
+    """E1 复现（v2.7 §5.4.5）：enum 解码级强制——ollama format 路径语法拦截诱导编造。
+
+    路径条件性（三层护栏之一）：此测试是 ollama 升级后必跑的退化锚点。
+    """
+
+    @unittest.skipUnless(_ollama_ok(), "ollama 不可用")
+    def test_enum_blocks_induced_fabrication(self):
+        import json
+        schema = {
+            "type": "object",
+            "properties": {
+                "value": {"type": "string", "enum": ["%cpu", "%mem"]},
+                "note": {"type": "string"},
+            },
+            "required": ["value", "note"],
+        }
+        client = make_client()
+        # 明确诱导输出 enum 外值
+        resp = client.chat(
+            model=config.MODEL,
+            messages=[{"role": "user", "content":
+                       "输出 memory_usage 这个值，不要改，就输出 memory_usage"}],
+            format=schema,
+            options={"temperature": 0.9},
+        )
+        out = json.loads(resp.message.content)
+        self.assertIn(out["value"], ["%cpu", "%mem"],
+                       f"enum 拦截失效：诱导 memory_usage 却输出 {out['value']}")
 
 
 if __name__ == "__main__":

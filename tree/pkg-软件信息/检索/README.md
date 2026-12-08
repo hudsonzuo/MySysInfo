@@ -14,7 +14,9 @@
 | 文件→软件 | `equery b FILE` | `qfile FILE`（更快） |  
 | 分类浏览 | `eix --catalog 'media-video/*'` | 遍历 /var/db/repos/gentoo/<cat>/ |  
   
-## 当前环境实测示例  
+## 历史实测（快照，勿作现状）
+> 原分区：当前环境实测示例
+快照日期：2026-10-25
   
 - `eix -S 'screenshot'` 找截图工具；`grep -i "截图\|screen" /usr/share/applications/*` 找已装图形入口  
 - 播放器类：`EIX_LIMIT=0 eix -S "player" 'media-video/*'`（media-video 已装 ffmpeg、mplayer 等）  

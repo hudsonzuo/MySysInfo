@@ -5,7 +5,8 @@
 来源：实测 FILE:/etc/pam.d/sddm, sddm-greeter, sddm-autologin, kde  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - pam.d/sddm：auth/account/password/session 四阶段均 `substack system-login`（复用核心栈，见 本机栈剖析/）  
 - 会话栈 extras：pam_gnome_keyring.so / pam_kwallet5.so（登录密码顺带解锁密钥环/钱包；⚠ 本机 gkr 报错案例 → 本机栈剖析/报错案例.md）  

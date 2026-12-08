@@ -21,7 +21,9 @@ initramfs 内 /init 的**运行期行为**及其对后续系统的**最终影响
 | 关机对称性 | dracut-shutdown.service 把 initramfs 环境备好在 /run/initramfs，关机时回炉做卸载清理（→ init系统/基础服务） |  
 | 失败面 | root= 无效/盘未就绪 → 卡 initramfs emergency shell（排查归 bootup-系统启动） |  
   
-## 交棒痕迹解剖（本机 PID1 argv 实测）  
+## 历史实测（快照，勿作现状）
+> 原分区：交棒痕迹解剖（本机 PID1 argv 实测）
+快照日期：2026-10-25
   
 ```  
 /usr/lib/systemd/systemd --switched-root --system --deserialize=52 # splash  

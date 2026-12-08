@@ -66,6 +66,88 @@ def clip_sentence(text: str, limit: int) -> str:
     return cut + "…"
 
 
+# T1-A（2026-12-02 第三阶段）：README→prompt 注入前的精炼。
+# 三规则：① 历史实测/快照分区隔离（超龄整段丢弃，仅保留再验证命令；期内重标注）；
+# ② 兼容旧格式"当前环境实测"分区（日期回退取前言"验证："行）；
+# ③ "样例输出"标记的代码块剥离（样例数值不得冒充实测）。
+_SNAP_SEC_RE = re.compile(r"历史实测|当前环境实测|快照")
+_SNAP_DATE_RE = re.compile(r"快照日期[:：]\s*(\d{4}-\d{2}-\d{2})")
+_VERIFY_DATE_RE = re.compile(r"^验证[:：]\s*(\d{4}-\d{2}-\d{2})\s*$", re.M)
+_REVERIFY_LINE_RE = re.compile(r"^再验证命令[:：]\s*(.+)$", re.M)
+
+
+def _fence_spans(lines: list[str]) -> list[tuple[int, int]]:
+    spans, start = [], None
+    for i, ln in enumerate(lines):
+        if ln.strip().startswith("```"):
+            if start is None:
+                start = i
+            else:
+                spans.append((start, i))
+                start = None
+    return spans
+
+
+def refine_reference(readme: str, *, stale_days: int | None = None) -> str:
+    """历史实测分区隔离 + 样例输出剥离——composer/planner 注入 prompt 前的唯一咽喉。
+
+    注意：readme_command_lines 候选提取与 check_tool_fidelity 溯源仍用原始 README，
+    本函数只服务"叶子文档/参考知识"正文注入。
+    """
+    from datetime import date as _d
+    stale_days = config.SNAPSHOT_STALE_DAYS if stale_days is None else stale_days
+    fm_date = None
+    m = _VERIFY_DATE_RE.search(readme)
+    if m:
+        try:
+            fm_date = _d.fromisoformat(m.group(1))
+        except ValueError:
+            fm_date = None
+    lines = readme.splitlines()
+    sec_starts = [i for i, ln in enumerate(lines) if ln.startswith("## ")]
+    bounds = sec_starts + [len(lines)]
+    out: list[str] = list(lines[: bounds[0]])
+    for a, b in zip(bounds, bounds[1:]):
+        sec_lines = lines[a:b]
+        body = sec_lines[1:]
+        if _SNAP_SEC_RE.search(sec_lines[0]):
+            body_text = "\n".join(body)
+            snap_date = None
+            dm = _SNAP_DATE_RE.search(body_text)
+            if dm:
+                try:
+                    snap_date = _d.fromisoformat(dm.group(1))
+                except ValueError:
+                    snap_date = None
+            snap_date = snap_date or fm_date
+            reverifies = [c.strip() for c in _REVERIFY_LINE_RE.findall(body_text)]
+            if snap_date is None:
+                out.append(sec_lines[0])
+                out.append("【历史实测，日期未知，不得作为现状依据】")
+                out.extend(body)
+            else:
+                age = (_d.today() - snap_date).days
+                if age > stale_days:
+                    out.append(f"## 历史实测（快照，截至 {snap_date.isoformat()}，已 {age} 天——超龄不作现状依据）")
+                    if reverifies:
+                        out.append("可再验证的命令（来自历史记录，答案须以实际执行为准）：")
+                        out.extend(f"- {c}" for c in reverifies)
+                else:
+                    out.append(f"## 历史实测（快照，截至 {snap_date.isoformat()}（{age} 天前），不得作为现状依据）")
+                    out.extend(body)
+        else:
+            drop: set[int] = set()
+            for s, e in _fence_spans(sec_lines):
+                j = s - 1
+                while j >= 0 and not sec_lines[j].strip():
+                    j -= 1
+                if j >= 0 and "样例输出" in sec_lines[j]:
+                    for k in range(j, e + 1):
+                        drop.add(k)
+            out.extend(ln for i, ln in enumerate(sec_lines) if i not in drop)
+    return "\n".join(out)
+
+
 class TreeIndex:
     def __init__(self, root: Path | str | None = None):
         self.root = Path(root) if root else config.TREE_ROOT
@@ -140,6 +222,12 @@ class TreeIndex:
             return f.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
+
+    def read_leaf_refined(self, path: str) -> str | None:
+        raw = self.read_leaf(path)
+        if raw is None:
+            return None
+        return refine_reference(raw)
 
     def terms_by_class(self, path: str) -> dict[str, list[str]]:
         info = self.key_info.get(path, {})

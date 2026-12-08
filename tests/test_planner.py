@@ -5,7 +5,8 @@ from pathlib import Path
 from test_llm import FakeClient
 from test_treeindex import build_tree
 
-from mysysinfo.planner import plan, readme_command_lines
+from mysysinfo.planner import (S2Pick, _assemble_field_choices,
+                               _build_s2_format_schema, plan, readme_command_lines)
 from mysysinfo.treeindex import TreeIndex
 from mysysinfo.understanding import PathScore
 
@@ -99,9 +100,9 @@ class TestPlan(unittest.TestCase):
         f.write_text(text, encoding="utf-8")
         return TreeIndex(self.root)
 
-    def _plan_one(self, idx, line):
+    def _plan_one(self, idx, line, question="测试"):
         c = FakeClient([pjson([(line, "测试")]), '{"picks":[]}'])
-        return plan("测试", idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        return plan(question, idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
 
     def test_fidelity_iw_incident_falls_back_to_curated(self):
         idx = self._write_readme("# t\n用法：`iw dev wlo1 link`\n")
@@ -131,7 +132,7 @@ class TestPlan(unittest.TestCase):
     def test_fidelity_bare_candidate_keeps_s1_args(self):
         # P0：候选是裸命令（sysctl）→ S1 加参数是填空 → 保留 S1
         idx = self._write_readme("# t\n用法：`sysctl`\n")
-        res = self._plan_one(idx, "sysctl vm.swappiness")
+        res = self._plan_one(idx, "sysctl vm.swappiness", question="vm.swappiness 的当前值")
         self.assertEqual([x.cmd for x in res.commands], ["sysctl vm.swappiness"])
 
     def test_fidelity_complete_candidate_falls_back(self):
@@ -195,19 +196,20 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(cmds, ["free -h", "df -h"])
 
     def test_cap_at_max(self):
+        # v2.4：S1 首轮规划上限 PLAN_CAP=3（原 MAX=5 时的 4/5 预期同步下调）
         many = [
             ("free -h", "p1"), ("df -h /", "p2"), ("uname -r", "p3"), ("uptime", "p4"),
             ("whoami", "p5"), ("date", "p6"), ("id", "p7"),
         ]
         c = FakeClient([pjson(many)])
         res = plan("系统信息", self.idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
-        self.assertEqual(len(res.commands), 4)
+        self.assertEqual(len(res.commands), 3)
 
         paths = [PathScore(path="net-网络/通达检查", conformity=90, leaf=True),
                  PathScore(path="OS-基础信息", conformity=80, leaf=True)]
         c2 = FakeClient([pjson(many[:4]), pjson(many[4:])])
         res2 = plan("系统信息", self.idx, paths, client=c2)
-        self.assertEqual(len(res2.commands), 5)
+        self.assertEqual(len(res2.commands), 3)
 
     def test_llm_error_skips_path(self):
         c = FakeClient([RuntimeError("x"), RuntimeError("x"), RuntimeError("x")])
@@ -235,6 +237,176 @@ class TestPlan(unittest.TestCase):
         c = FakeClient([pjson([("uname -r", "a"), ("uname -a", "b"), ("uname -m", "c"), ("free -h", "d")])])
         res = plan("系统信息", self.idx, [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
         self.assertEqual([x.cmd for x in res.commands], ["uname -r", "uname -a", "free -h"])
+
+    # ── 20261122 缺陷修复回归 ──
+
+    def test_a2_bare_requires_args_blocked(self):
+        # A2：裸 ip 且候选无带参版、S2 未补参 → 拦截执行
+        idx = self._write_readme("# t\n用法：`ip`\n")
+        res = self._plan_one(idx, "ip", question="默认网关")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_a2_bare_free_kept(self):
+        # A2 反例：free 等裸命令可用 → 不拦
+        idx = self._write_readme("# t\n用法：`free`\n")
+        res = self._plan_one(idx, "free", question="内存")
+        self.assertEqual([x.cmd for x in res.commands], ["free"])
+
+    def test_l_s2_adapt_dedup(self):
+        # L：S2 把两条不同命令适配成同一条 → 去重
+        idx = self._write_readme("# t\n用法：`cat /proc/version`\n")
+        c = FakeClient([
+            pjson([("cat /proc/version", "内核"), ("cat /proc/cmdline", "启动参数")]),
+            '{"picks":[{"idx":1,"cmd_line":"cat /proc/cmdline"}]}',
+            '{"picks":[]}',
+        ])
+        res = plan("内核启动参数", idx,
+                   [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        self.assertEqual([x.cmd for x in res.commands], ["cat /proc/cmdline"])
+
+    def test_b_self_unsourced_arg_blocked(self):
+        # B(S1侧)：自补参数值无出处 → 拦截
+        idx = self._write_readme("# t\n用法：`equery list`\n")
+        res = self._plan_one(idx, "equery patchlevel", question="测试")
+        self.assertEqual(res.commands, [])
+        self.assertIn("无出处", res.blocked[0][1])
+
+    def test_b_self_real_path_passes(self):
+        # B(S1侧) 反例：真实存在的路径 → 放行
+        idx = self._write_readme("# t\n用法：`cat /proc/version`\n")
+        res = self._plan_one(idx, "cat /proc/cpuinfo", question="测试")
+        self.assertEqual([x.cmd for x in res.commands], ["cat /proc/cpuinfo"])
+
+    def test_b_s2_unsourced_addition_rejected(self):
+        # B(S2侧)：S2 新增取值无出处 → 保留原命令
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        c = FakeClient([
+            pjson([("uptime", "运行时长")]),
+            '{"picks":[{"idx":1,"cmd_line":"uptime --until nonsense"}]}',
+        ])
+        res = plan("运行多久了", idx,
+                   [PathScore(path="net-网络/通达检查", conformity=90, leaf=True)], client=c)
+        self.assertEqual([x.cmd for x in res.commands], ["uptime"])
+
+    def test_b_self_dollar_arg_blocked(self):
+        # B(v3-B7)：$ 变量残留 → 拦截
+        idx = self._write_readme("# t\n用法：`du -sh /var/log`\n")
+        res = self._plan_one(idx, "du -sh '$HOME/.cache'", question="缓存占用")
+        self.assertEqual(res.commands, [])
+        self.assertIn("无出处", res.blocked[0][1])
+
+    # ── 20261122 第三轮修复回归（O1/O2/O3） ──
+
+    def test_o1_stdin_bare_blocked(self):
+        # O1：裸 tail 读 stdin 挂起 → S2 未补参则拦截
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "tail", question="日志尾部")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_o1_bare_grep_blocked(self):
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "grep", question="过滤")
+        self.assertEqual(res.commands, [])
+        self.assertIn("需参数", res.blocked[0][1])
+
+    def test_o2_bare_interactive_blocked(self):
+        # O2：裸 top（交互）未加批量参数 → 拦截
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "top", question="负载")
+        self.assertEqual(res.commands, [])
+        self.assertIn("批量参数", res.blocked[0][1])
+
+    def test_o3_grep_pattern_and_awk_body_exempt(self):
+        # O3①：grep PATTERN 与 awk 程序体不做取值溯源（B8/B34 误拦案例）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        for line in ("who | awk '{print $1}'",
+                     "grep '^model name' /proc/cpuinfo | head -n 1",
+                     "cat /proc/cpuinfo | grep processor | wc -l"):
+            res = self._plan_one(idx, line, question="CPU 型号与登录用户")
+            self.assertEqual([x.cmd for x in res.commands], [line], line)
+
+    def test_o3_probe_path_ls_ok_cat_blocked(self):
+        # O3②：ls 探测不存在路径放行；cat 编造路径仍拦（B15/B39 分界）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "ls /sys/fs/selinux", question="SELinux 状态")
+        self.assertEqual([x.cmd for x in res.commands], ["ls /sys/fs/selinux"])
+        res2 = self._plan_one(idx, "cat /sys/class/net/fake/tx_queue_limit",
+                              question="队列上限")
+        self.assertEqual(res2.commands, [])
+        self.assertIn("无出处", res2.blocked[0][1])
+
+    def test_o3_safe_words_cover_systemd_vocab(self):
+        # O3③：loginctl list-users 等白名单词不再误拦（C5 案例）
+        idx = self._write_readme("# t\n用法：`uptime`\n")
+        res = self._plan_one(idx, "loginctl list-users", question="登录用户")
+        self.assertEqual([x.cmd for x in res.commands], ["loginctl list-users"])
+
+    # ── L1 选择/装配分离（v2.7 §5.4.5 阶段二） ──
+
+    def test_l1_assemble_field_choices_eq_form(self):
+        # L1 装配器：--flag=value 形态（--sort=-%cpu → --sort=-%mem）
+        result = _assemble_field_choices(
+            "ps aux --sort=-%cpu | head -n 5", {"--sort": "%mem"})
+        self.assertIn("--sort=-%mem", result)
+        self.assertNotIn("--sort=-%cpu", result)
+
+    def test_l1_assemble_field_choices_space_form(self):
+        # L1 装配器：flag value 形态（state established → state time-wait）
+        result = _assemble_field_choices(
+            "ss -tun state established", {"state": "time-wait"})
+        self.assertIn("state time-wait", result)
+        self.assertNotIn("state established", result)
+
+    def test_l1_assemble_no_change_on_same_value(self):
+        # L1 装配器：值相同时不改动
+        cmd = "ps aux --sort=-%cpu"
+        result = _assemble_field_choices(cmd, {"--sort": "%cpu"})
+        self.assertEqual(result, cmd)
+
+    def test_l1_build_s2_format_schema(self):
+        # L1 动态 schema：命令含值域 flag 时构建 enum（pydantic v2 $defs 结构）
+        domains = {"--sort": ["%cpu", "%mem", "pid"], "state": ["established", "time-wait"]}
+        schema = _build_s2_format_schema(domains, "ps aux --sort=-%cpu")
+        self.assertIsNotNone(schema)
+        pick_props = schema["$defs"]["S2Pick"]["properties"]
+        self.assertIn("field_choices", pick_props)
+        self.assertIn("enum", pick_props["field_choices"]["properties"]["--sort"])
+        self.assertIn("%cpu", pick_props["field_choices"]["properties"]["--sort"]["enum"])
+
+    def test_l1_build_s2_format_schema_no_match(self):
+        # L1 动态 schema：命令不含值域 flag → 返回 None（用默认 schema）
+        domains = {"--sort": ["%cpu", "%mem"]}
+        schema = _build_s2_format_schema(domains, "uptime")
+        self.assertIsNone(schema)
+
+    def test_l1_s2pick_field_choices_accepted(self):
+        # L1：S2Pick 含 field_choices 字段（pydantic 验证）
+        pick = S2Pick(idx=1, cmd_line="ps aux --sort=-%mem",
+                      field_choices={"--sort": "%mem"})
+        self.assertEqual(pick.field_choices["--sort"], "%mem")
+
+    def test_o7_pam_config_lines_not_candidates(self):
+        # O7（第三轮回归）：PAM 栈配置行不得被候选化
+        readme = (
+            "# system-auth\n\n```\n"
+            "auth required pam_faillock.so preauth\n"
+            "account required pam_unix.so\n"
+            "session required pam_limits.so\n"
+            "grep -c root /etc/passwd\n"
+            "```\n"
+        )
+        cands = {c for c, _ in readme_command_lines(readme)}
+        self.assertEqual(cands, {"grep -c root /etc/passwd"})
+
+    def test_p5_pam_arg_words_not_candidates(self):
+        # P5（第四轮）：PAM 模块参数词（nullok 等）单独成行也不得被候选化（B34 案例）
+        readme = "# system-auth\n\n用法：`uptime`\n```\nnullok\nuse_authtok\n```\n"
+        cands = {c for c, _ in readme_command_lines(readme)}
+        self.assertNotIn("nullok", cands)
+        self.assertNotIn("use_authtok", cands)
+        self.assertIn("uptime", cands)
 
 
 if __name__ == "__main__":

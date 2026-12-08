@@ -13,11 +13,14 @@ journalctl -p 3 --since -1w   # 时间窗
 journalctl -u <unit>          # 按服务  
 journalctl --disk-usage       # 日志占用（→ 磁盘空间/）  
 ```  
-  
+
 - journald 持久化已启用（/var/log/journal），当前占用 **3.0G**  
 - 崩溃转储：`coredumpctl list/info <pid>`  
+- **/var/log 下最大的日志文件**（问"最大文件是哪个"的专用命令）：`ls -lhS /var/log`（-S 按大小降序，首行即最大；root 属主文件只可见文件名不可读内容）；例：`ls -lhS /var/log | head -n 5`；**勿用裸 du（扫当前目录且口径是目录非文件）**
   
-## 本机 error 清单（2026-10-25 实测复核）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机 error 清单（2026-10-25 实测复核）
+快照日期：2026-10-25
   
 | # | 条目 | 定性 |  
 |---|---|---|  

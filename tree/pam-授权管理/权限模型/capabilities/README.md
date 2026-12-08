@@ -5,7 +5,8 @@
 来源：实测 TOOL:getcap, setcap；FILE:/etc/security/capability.conf, man 7 capabilities  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 ```  
 /usr/bin/ping = cap_net_admin,cap_net_raw=p    # 非 setuid、仅网络能力——良好实践样本  

@@ -5,7 +5,8 @@
 来源：实测 TOOL:systemctl, pkexec；DIR:/etc/polkit-1/rules.d/  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - polkit.service **active**；/etc/polkit-1/rules.d/ **空** → 纯默认规则集  
 - 桌面双认证代理经 XDG autostart 拉起（polkit-kde 与 polkit-gnome 并存冗余，见 bootup/07-用户会话阶段/XDG自启动）  

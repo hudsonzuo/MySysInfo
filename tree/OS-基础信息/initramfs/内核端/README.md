@@ -17,7 +17,9 @@ UKI(.efi) ──systemd-stub──→ 内核 vmlinuz + initrd（.initrd 段）
 - 术语：initrd（历史=块设备映像，需 RAM 盘驱动）vs initramfs（cpio，现代形态）——今说 initrd 实指 initramfs  
 - exec /init 后控制权移交用户态（本机 = dracut 的 init → switch_root → systemd，见 用户端/ 与 init系统/1号进程）  
   
-## 本机内核配置实测（/proc/config.gz）  
+## 历史实测（快照，勿作现状）
+> 原分区：本机内核配置实测（/proc/config.gz）
+快照日期：2026-10-25
   
 | 配置 | 值 | 意义 |  
 |---|---|---|  

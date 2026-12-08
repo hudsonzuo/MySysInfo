@@ -1,12 +1,13 @@
 from types import SimpleNamespace
+import re
 import sys
 import time
 
 from . import config
 from .composer import ComposeResult, compose, compose_out_of_domain
-from .executor import ExecResult, run_all
+from .executor import ExecResult, run_all, run
 from .llm import make_client
-from .planner import PlanResult, plan
+from .planner import PlanResult, plan, retry_adapt_with_hints
 from .treeindex import TreeIndex
 from .understanding import understand
 
@@ -15,17 +16,41 @@ def _dbg(msg: str) -> None:
     print(f"[agent] {msg}", file=sys.stderr, flush=True)
 
 
+# L5（v2.7 §5.5）：值域提示类错误特征——输出含合法值线索的命令错误
+_VALUE_HINT_RE = re.compile(
+    r"未知列|unknown column|invalid option|unknown option|"
+    r"Use -t help|available columns|unknown.*type|not recognized|"
+    r"可用值|allowed values|Available unit types"
+)
+
+
+def _is_value_hint_error(r: ExecResult) -> bool:
+    """L5 (v2.7 §5.5)：exit≠0 且输出含值域提示。
+
+    区别于 grep 类零匹配（exit=1 输出 "0"/空——特征词不命中）。
+    """
+    if r.status != "ok" or r.exit_code in (0, None):
+        return False
+    out = r.output or ""
+    if not out.strip():
+        return False
+    return bool(_VALUE_HINT_RE.search(out))
+
+
 def _loop_decision(plan_res: PlanResult | None,
                    exec_results: list[ExecResult]) -> tuple[bool, list[tuple[str, str]], set[str], set[str]]:
-    """D8 触发判定：触发={blocked,missing}；timeout/exit≠0 仅入上下文（§5.5 口径）。"""
+    """D8+L5 触发判定：触发={blocked,missing} ∪ L5={exit≠0∧值域提示}；timeout/普通exit≠0 仅入上下文（§5.5 口径）。"""
     blocked = list(plan_res.blocked) if plan_res else []
     missing = [(r.cmd, f"工具未安装：{r.missing_bin}") for r in exec_results if r.status == "missing"]
-    context = blocked + missing + [
+    # L5 (v2.7 §5.5)：值域提示类失败触发回路，错误输出作为失败上下文
+    value_hints = [(r.cmd, f"参数错误（值域线索，含合法值清单）：{(r.output or '')[:120]}")
+                   for r in exec_results if _is_value_hint_error(r)]
+    context = blocked + missing + value_hints + [
         (r.cmd, f"status={r.status} exit={r.exit_code}")
         for r in exec_results
         if r.status == "timeout" or (r.status == "ok" and r.exit_code not in (0, None))
     ]
-    trigger = bool(blocked or missing)
+    trigger = bool(blocked or missing or value_hints)
     exclude: set[str] = {pc.cmd for pc in plan_res.commands} if plan_res else set()
     exclude |= {c for c, _ in blocked}
     missing_bins: set[str] = set()
@@ -58,20 +83,25 @@ class Agent:
         self.collab_client = collab_client
         self.last = SimpleNamespace(u=None, plan=None, exec=[], collab=None)
 
-    def _plan_and_run(self, question: str, u):
-        debug = config.debug_on("_plan_and_run")
+    def _plan_and_run(self, question: str, u_out):
+        debug = config.debug_on("plan")
         t0 = time.monotonic()
         cascade = debug or None
         plan_res = None
         exec_results: list[ExecResult] = []
-        if not any(p.leaf for p in u.paths):
+        if not any(p.leaf for p in u_out.paths):
             if debug:
                 _dbg("无 leaf 路径 → 跳过 P/E")
             return plan_res, exec_results
         if debug:
-            _dbg(f"leaf 路径 {[p.path for p in u.paths if p.leaf]} → plan()")
-        plan_res = plan(question, self.index, u.paths, client=self.client,
+            _dbg(f"leaf 路径 {[p.path for p in u_out.paths if p.leaf]} → plan()")
+        plan_res = plan(question, self.index, u_out.paths, client=self.client,
                         debug=cascade)
+        if plan_res is not None:
+            # v2.4（§5.5）：不变量显式暴露——plan() 截断失效时炸出而非静默吞掉
+            assert len(plan_res.commands) <= config.MAX_COMMANDS_PER_TURN, (
+                f"plan() 截断失效：命令数 {len(plan_res.commands)} 超过执行总帽 "
+                f"{config.MAX_COMMANDS_PER_TURN}")
         if debug:
             _dbg(f"S1 结果: {len(plan_res.commands)} 条命令, {len(plan_res.blocked)} 被拦"
                  f"  耗时={time.monotonic() - t0:.1f}s")
@@ -80,19 +110,56 @@ class Agent:
             if debug:
                 for r in exec_results:
                     _dbg(f"  exec [{r.status}] exit={r.exit_code} {r.cmd[:60]}")
-        budget_left = config.MAX_COMMANDS_PER_TURN - len(plan_res.commands)
+        # v2.4（§5.5）：有效执行记账——missing 未执行（零耗时/不进上下文），不占预算
+        executed = sum(1 for r in exec_results if r.status != "missing")
+        budget_left = config.MAX_COMMANDS_PER_TURN - executed
+        # L5 (v2.7 §5.5)：目标性 S2 重试——值域提示类错误不走全量重规划（成本低）
+        l5_cap = 2  # 每轮最多 L5 重试次数
+        # v2.8：exclude 须先于 L5 判重构造（原在 _loop_decision 才赋值 → UnboundLocalError）
+        exclude = {pc.cmd for pc in plan_res.commands} | {c for c, _ in plan_res.blocked}
+        for r in exec_results[:]:
+            if l5_cap <= 0 or budget_left <= 0:
+                break
+            if not _is_value_hint_error(r):
+                continue
+            corrected = retry_adapt_with_hints(
+                question, r.cmd, r.output or "", self.client)
+            if corrected and corrected.cmd not in exclude:
+                if debug:
+                    _dbg(f"  L5 重试: {r.cmd[:40]} → {corrected.cmd[:40]}")
+                new_result = run(corrected.cmd, corrected.purpose)
+                exec_results.append(new_result)
+                plan_res.commands.append(corrected)
+                exclude.add(corrected.cmd)
+                budget_left -= 1
+                l5_cap -= 1
+                if new_result.status == "ok" and new_result.exit_code == 0:
+                    if debug:
+                        _dbg(f"  L5 成功: {corrected.cmd[:40]}")
+                else:
+                    if debug:
+                        _dbg(f"  L5 仍失败: exit={new_result.exit_code}")
+            else:
+                if debug:
+                    _dbg(f"  L5 无修正（S2 未产或已排除）")
         trigger, failures, exclude, missing_bins = _loop_decision(plan_res, exec_results)
         if debug:
             _dbg(f"D8 回路判定: trigger={trigger} budget_left={budget_left} "
+                 f"(执行 {executed}/{len(plan_res.commands)} 计划) "
                  f"failures={len(failures)} missing_bins={missing_bins or '无'}")
         if not (trigger and budget_left > 0):
             if debug:
                 _dbg(f"总耗时={time.monotonic() - t0:.1f}s")
             return plan_res, exec_results
+        # v2.4（§5.5）：尝试帽（含 missing 的计划数）——D8 循环化前置条件，单轮下防御性
+        if len(plan_res.commands) >= config.MAX_ATTEMPTS_PER_TURN:
+            if debug:
+                _dbg(f"尝试帽 {config.MAX_ATTEMPTS_PER_TURN} 已满，停止重规划")
+            return plan_res, exec_results
         if debug:
             _dbg(f"→ 重规划（排除 {len(exclude)} 条已试命令, "
                  f"失败上下文 {len(failures)} 条）")
-        plan2 = plan(question, self.index, u.paths, client=self.client,
+        plan2 = plan(question, self.index, u_out.paths, client=self.client,
                      previous_failures=failures, exclude=exclude, debug=cascade)
         new_cmds = [pc for pc in plan2.commands
                     if pc.cmd not in exclude and not _uses_missing_bin(pc, missing_bins)]
@@ -115,24 +182,24 @@ class Agent:
         return plan_res, exec_results
 
     def chat(self, question: str, force_collab: bool = False) -> ComposeResult:
-        u = understand(question, self.index, client=self.client)
-        restated = u.restated or question
-        if (u.domain == "out" or force_collab) and self.collab_client is not None:
-            res = self.collab_client.ask_around(question, u.expected_kids or None)
+        u_s = understand(question, self.index, client=self.client)
+        restated = u_s.restated or question
+        if (u_s.domain == "out" or force_collab) and self.collab_client is not None:
+            res = self.collab_client.ask_around(question, u_s.expected_kids or None)
             if res is not None:
-                self.last = SimpleNamespace(u=u, plan=None, exec=[], collab={
+                self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab={
                     "peer_id": res.peer_id, "task_id": res.task_id, "question": question,
                     "conformity": res.conformity, "reply_brief": res.reply[:200],
                 })
                 return _collab_compose(restated, res)
             collab = {"unmet": True, "question": question}
-            self.last = SimpleNamespace(u=u, plan=None, exec=[], collab=collab)
-            note = "（协作未达成：无应答agent，降级处理）" if u.domain == "out" else "（协作未达成，转本agent自行处理）"
-            if u.domain == "out":
+            self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab=collab)
+            note = "（协作未达成：无应答agent，降级处理）" if u_s.domain == "out" else "（协作未达成，转本agent自行处理）"
+            if u_s.domain == "out":
                 return compose_out_of_domain(question, restated=restated, collab_note=note)
-        elif u.domain == "out":
-            self.last = SimpleNamespace(u=u, plan=None, exec=[], collab=None)
+        elif u_s.domain == "out":
+            self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab=None)
             return compose_out_of_domain(question, restated=restated)
-        plan_res, exec_results = self._plan_and_run(question, u)
-        self.last = SimpleNamespace(u=u, plan=plan_res, exec=exec_results, collab=None)
-        return compose(question, u, plan_res, exec_results, index=self.index, client=self.client)
+        plan_res, exec_results = self._plan_and_run(question, u_s)
+        self.last = SimpleNamespace(u=u_s, plan=plan_res, exec=exec_results, collab=None)
+        return compose(question, u_s, plan_res, exec_results, index=self.index, client=self.client)

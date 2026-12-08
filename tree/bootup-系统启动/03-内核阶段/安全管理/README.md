@@ -5,7 +5,8 @@
 来源：实测 FILE:/sys/kernel/security/lsm, /proc/sys/kernel/*_restrict；DIR:/sys/kernel/security  
 验证：2026-10-25（框架节点，待逐级充实）  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 活动 LSM（/sys/kernel/security/lsm）：`lockdown,capability,landlock,yama,bpf,ima,evm`（与 OS/内核/安全 基线一致）  
 - /sys/kernel/security/ 下就绪子系统：`lsm lockdown integrity ima evm`  

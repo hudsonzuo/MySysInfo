@@ -4,7 +4,8 @@
 来源：实测 TOOL:lspci, nmcli  
 验证：2026-10-24  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-24
   
 - wlo1：Intel 700 Series Chipset **CNVi WiFi**（rev 11），AX201 方案（WiFi6 2×2），主板集成，MAC 20:bd:1d:39:36:bd  
 - 驱动 iwlwifi，固件 `so-a0-hr-b0-89.uc`（89.735b75a4.0，lshw root）  

@@ -5,7 +5,8 @@
 来源：实测 TOOL:dmesg, journalctl -b -k；FILE:/proc/cmdline, /proc/version  
 验证：2026-10-25  
   
-## 当前环境实测  
+## 历史实测（快照，勿作现状）
+快照日期：2026-10-25
   
 - 内核：6.18.38-gentoo-dist（EFI_STUB=y、PREEMPT_DYNAMIC、HZ_300，详见 OS-基础信息/内核）  
 - 本机由 systemd-boot 经 UKI 装载（非内核 EFISTUB 自链）  

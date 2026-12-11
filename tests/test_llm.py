@@ -80,6 +80,28 @@ class TestChatStructured(unittest.TestCase):
         self.assertEqual(out.a, 42)
         self.assertEqual(c.last_kwargs["format"], custom)
 
+    def test_think_not_passed_by_default(self):
+        # TreeBuilder T1 增补：think=None 时 kwargs 不含 think（运行态行为零变化）
+        c = FakeClient(['{"a": 42}'])
+        chat_structured(Demo, "sys", "usr", client=c)
+        self.assertNotIn("think", c.last_kwargs)
+
+    def test_think_false_is_forwarded(self):
+        c = FakeClient(['{"a": 42}'])
+        chat_structured(Demo, "sys", "usr", client=c, think=False)
+        self.assertIs(c.last_kwargs.get("think"), False)
+
+    def test_token_budget_override(self):
+        # TreeBuilder T5：整文件草稿需要超出运行态默认的 num_predict/num_ctx
+        c = FakeClient(['{"a": 42}'])
+        chat_structured(Demo, "sys", "usr", client=c, num_predict=8192, num_ctx=16384)
+        self.assertEqual(c.last_kwargs["options"]["num_predict"], 8192)
+        self.assertEqual(c.last_kwargs["options"]["num_ctx"], 16384)
+        c2 = FakeClient(['{"a": 42}'])
+        chat_structured(Demo, "sys", "usr", client=c2)
+        self.assertEqual(c2.last_kwargs["options"]["num_predict"], 2048)
+        self.assertEqual(c2.last_kwargs["options"]["num_ctx"], 8192)
+
 
 class TestEnumInduction(unittest.TestCase):
     """E1 复现（v2.7 §5.4.5）：enum 解码级强制——ollama format 路径语法拦截诱导编造。

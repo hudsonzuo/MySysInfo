@@ -35,6 +35,9 @@ def chat_structured(
     retries: int | None = None,
     temperature: float | None = None,
     format_schema: dict | None = None,
+    think: bool | None = None,
+    num_predict: int | None = None,
+    num_ctx: int | None = None,
 ) -> T:
     client = client or make_client()
     model = model or config.MODEL
@@ -46,14 +49,17 @@ def chat_structured(
     last_exc: Exception | None = None
     for _ in range(attempts):
         try:
-            resp = client.chat(
+            kwargs = dict(
                 model=model,
                 messages=messages,
                 format=format_schema or schema.model_json_schema(),
                 options={"temperature": config.LLM_TEMPERATURE if temperature is None else temperature,
-                         "num_predict": config.LLM_MAX_TOKENS,
-                         "num_ctx": config.LLM_NUM_CTX},
+                         "num_predict": config.LLM_MAX_TOKENS if num_predict is None else num_predict,
+                         "num_ctx": config.LLM_NUM_CTX if num_ctx is None else num_ctx},
             )
+            if think is not None:
+                kwargs["think"] = think
+            resp = client.chat(**kwargs)
             content = resp.message.content
             if not content:
                 raise ValueError("empty content")

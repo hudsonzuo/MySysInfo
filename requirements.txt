@@ -1,0 +1,4 @@
+# MySysInfo agent Python 依赖
+# 设计约束：仅 ollama 及其传递依赖，其余为 Python 标准库（纪律3：零新增安装）
+ollama>=0.3
+pydantic>=2,<3

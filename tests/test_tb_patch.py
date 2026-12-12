@@ -12,6 +12,7 @@ from treebuilder.draft import DraftOutcome, NeedsHuman
 from treebuilder.patch import (
     apply_drafts,
     check_clean_worktree,
+    disposal_audit,
     write_draft_report,
 )
 
@@ -139,6 +140,56 @@ class TestWriteDraftReport(unittest.TestCase):
         text = report.read_text(encoding="utf-8")
         self.assertIn("needs_human", text)
         self.assertNotIn("建议 commit message", text)
+
+
+class TestDisposalAudit(unittest.TestCase):
+    ORIG = "来源：实测 TOOL:cat；FILE:/gone/path；FILE:/etc/passwd\n"
+    KEPT = "来源：实测 TOOL:cat；FILE:/gone/path；FILE:/etc/passwd\n验证：2026-12-12\n"
+    CLEANED = "来源：实测 TOOL:cat；FILE:/etc/passwd\n验证：2026-12-12\n"
+
+    def _findings(self):
+        from treebuilder.compare import header_findings
+        return header_findings("X/leaf", self.ORIG)
+
+    def setUp(self):
+        self.findings = self._findings()
+        self.assertTrue(any("gone/path" in f.evidence for f in self.findings))
+
+    def _draft(self, text):
+        return DraftEdit(path="X/leaf", file="README.md", new_text=text, rationale="r")
+
+    def test_undisposed_reported(self):
+        rows = disposal_audit([self._draft(self.KEPT)], self.findings)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows[0]["left"]), 1)
+        self.assertEqual(rows[0]["resolved"], [])
+        self.assertIn("gone/path", rows[0]["left"][0])
+
+    def test_disposed_reported(self):
+        rows = disposal_audit([self._draft(self.CLEANED)], self.findings)
+        self.assertEqual(rows[0]["left"], [])
+        self.assertEqual(len(rows[0]["resolved"]), 1)
+
+    def test_node_without_header_findings_skipped(self):
+        rows = disposal_audit([self._draft("任意")], [])
+        self.assertEqual(rows, [])
+
+    def test_report_contains_audit_section(self):
+        args = SimpleNamespace(path=None, model="qwen3:14b", stale_days=90, new_node_quota=16)
+        outcome = DraftOutcome(
+            drafts=[self._draft(self.KEPT)],
+            reports=[VerifyReport(path="X/leaf", passed=True, gates={
+                "W1": GateResult(passed=True), "W2": GateResult(passed=True),
+                "W3": GateResult(passed=True)})],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report = write_draft_report(Path(tmp) / "r.md", outcome=outcome,
+                                        findings=self.findings, probes=[],
+                                        skipped=[], written=[Path(tmp) / "t.md"],
+                                        args=args)
+            text = report.read_text(encoding="utf-8")
+        for needle in ("处置核对", "未处置", "gone/path", "自述未经校验"):
+            self.assertIn(needle, text)
 
 
 if __name__ == "__main__":

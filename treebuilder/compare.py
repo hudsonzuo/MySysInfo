@@ -151,6 +151,22 @@ def _probe_outputs(probes: list[ProbeResult]) -> list[str]:
     return outs
 
 
+def header_findings(path: str, readme: str) -> list[NodeFinding]:
+    """头部类失效（tool_missing/file_gone）——S2 分析与 S5 处置后验共用（不依赖探测）。"""
+    out: list[NodeFinding] = []
+    for t in _declared_tools(readme):
+        if not _tool_available(t):
+            out.append(NodeFinding(
+                path=path, kind="tool_missing",
+                evidence=f"TOOL 声明 {t}：which 无命中（求助清单）"))
+    for p in _declared_paths(readme):
+        if not _path_exists(p):
+            out.append(NodeFinding(
+                path=path, kind="file_gone",
+                evidence=f"声明源路径不存在：{p}"))
+    return out
+
+
 def analyze_leaf(
     path: str,
     readme: str,
@@ -160,19 +176,7 @@ def analyze_leaf(
     today: date | None = None,
 ) -> list[NodeFinding]:
     today = today or date.today()
-    findings: list[NodeFinding] = []
-
-    for t in _declared_tools(readme):
-        if not _tool_available(t):
-            findings.append(NodeFinding(
-                path=path, kind="tool_missing",
-                evidence=f"TOOL 声明 {t}：which 无命中（求助清单）"))
-
-    for p in _declared_paths(readme):
-        if not _path_exists(p):
-            findings.append(NodeFinding(
-                path=path, kind="file_gone",
-                evidence=f"声明源路径不存在：{p}"))
+    findings: list[NodeFinding] = header_findings(path, readme)
 
     snap = _snapshot_date(readme)
     if snap and (today - snap).days > stale_days:

@@ -191,16 +191,21 @@ class TestCollect(unittest.TestCase):
         self.assertEqual(Path(derived[0].out_path).read_text(encoding="utf-8"), "4\n")
 
     def test_no_derived_probe_for_single_line(self):
+        root = self.root / "tree" / "X__leaf"
+        root.mkdir(parents=True)
+        (root / "README.md").write_text(
+            "# t\n\n```\nwc -l /var/lib/portage/world\n```\n", encoding="utf-8")
+        index = TreeIndex(self.root / "tree")
         calls = []
 
         def fake(cmd, purpose=""):
             calls.append(cmd)
             return _res(cmd, output="x\n")
 
-        probes, _ = collect(self.index, "pkg-软件信息/已装清单",
-                            run_fn=fake, probes_root=self.root,
-                            now=datetime(2026, 12, 10, 9, 0, 0))
-        self.assertEqual([c for c in calls if "|" in c], [])
+        probes, _ = collect(index, "X__leaf",
+                            run_fn=fake, probes_root=self.root, now=datetime(2026, 12, 10))
+        self.assertEqual([c for c in calls if c.endswith("| wc -l")], [])
+        self.assertEqual(len(probes), 1)
 
     def test_probe_contract_roundtrip(self):
         now = datetime(2026, 12, 10, 9, 0, 0)

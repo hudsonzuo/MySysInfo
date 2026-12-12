@@ -161,7 +161,7 @@ class TestRunCheck(unittest.TestCase):
                 rc = self.cli.run_check(self.cli.parse_args(["check"]))
         self.assertEqual(rc, 1)
         self.assertIn("cmd_failed", buf.getvalue())
-        report = Path(self.tmp.name) / f"{datetime.now().strftime('%Y%m%d')}-check.md"
+        report = Path(self.tmp.name) / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-check.md"
         self.assertTrue(report.is_file())
         self.assertIn("exit=1：x", report.read_text(encoding="utf-8"))
 
@@ -244,7 +244,7 @@ class TestRunDraft(unittest.TestCase):
                 rc = self.cli.run_draft(self.cli.parse_args(["draft", node]))
         self.assertEqual(rc, 0)
         self.assertTrue((index_root / node / "README.md").read_text(encoding="utf-8") == "# x\n")
-        report = Path(self.tmp.name) / f"{datetime.now().strftime('%Y%m%d')}-draft.md"
+        report = Path(self.tmp.name) / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-draft.md"
         self.assertTrue(report.is_file())
         text = report.read_text(encoding="utf-8")
         self.assertIn("已写入工作区", text)

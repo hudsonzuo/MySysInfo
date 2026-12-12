@@ -2,7 +2,7 @@
   
 路径：net-网络/基础配置  
 定位：接口/地址/路由/DNS 的静态面貌与 NM 管理关系（拉起时序 → bootup/05-init阶段/网络拉起）  
-来源：实测 TOOL:ip, nmcli；FILE:/etc/resolv.conf  
+来源：实测 TOOL:ip, nmcli, ifconfig, route；FILE:/etc/resolv.conf  
 验证：2026-10-26  
   
 ## 历史实测（快照，勿作现状）

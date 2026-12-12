@@ -406,9 +406,25 @@ _PAM_LINE_RE = re.compile(
     r"|^(requisite|required|optional|sufficient|try_first_pass|use_first_pass|nullok|no_pass|use_authtok|set_loginuid|likeauth|broken_shadow)\b")
 
 
-def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[str, str]]:
-    """候选命令行（三形态）+契约可解析+静态可放行；返回 (命令行, 上下文标注)。"""
+def _candidate_relevance(cmd: str, ctx: str, qns: str, latin_words: set[str]) -> int:
+    """S10.5 截断前置评分：上下文相关（中文节头 bigram 命中）×4 + 提问拉丁词命中 ×2。"""
+    s = 0
+    if _ctx_relevant(ctx, qns):
+        s += 4
+    s += 2 * sum(1 for w in latin_words if w in cmd)
+    return s
+
+"""基于知识树节点内容构建工具命令"""
+def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP,
+                         question: str = "") -> list[tuple[str, str]]:
+    """候选命令行（三形态）+契约可解析+静态可放行；返回 (命令行, 上下文标注)。
+
+    S10.5（A1 同型修复）：截断前先按**提问相关性**排序——TOOL 头文档序最前，
+    大量增补声明后将挤掉围栏策展命令（先盲斩后排序的旧序为 c33412c 教训换层复发）；
+    question 为空时保持文档序（兼容旧调用/测试）。
+    """
     from .executor import check_tool
+    debug = config.debug_on("plan")
     seen: set[str] = set()
     out: list[tuple[str, str]] = []
     for span, ctx in _readme_spans(readme):
@@ -423,9 +439,24 @@ def readme_command_lines(readme: str, limit: int = CANDIDATE_CAP) -> list[tuple[
         if tools and all(check_tool(t)[0] for t in tools):
             seen.add(span)
             out.append((span, ctx))
-            if len(out) >= limit:
+            if len(out) >= max(limit, CANDIDATE_CAP) * 4:
                 break
-    return out
+    if debug:
+        title = readme.splitlines()[0][:24] if readme.splitlines() else ""
+        _dbg(f"S1 候选提取: {len(out)} 条（{title}）")
+    if question and len(out) > limit:
+        qns = re.sub(r"\s+", "", question)
+        latin_words = {w.lower() for w in re.findall(r"[A-Za-z][\w-]{1,}", question)}
+        scored = [(_candidate_relevance(c, ctx, qns, latin_words), i, c, ctx)
+                  for i, (c, ctx) in enumerate(out)]
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        if debug:
+            _dbg(f"S1 截断排序（提问={question[:16]}，候选 {len(out)} → 保留 {limit}）:")
+            for rank, (s, _i, c, ctx) in enumerate(scored):
+                mark = "保留" if rank < limit else "落选"
+                _dbg(f"  分{s:<2} {mark}  {c[:44]}  ⇦{ctx[:12]}")
+        out = [(c, ctx) for _s, _i, c, ctx in scored[:limit]]
+    return out[:limit]
 
 
 def _ctx_relevant(ctx: str, question_ns: str) -> bool:
@@ -772,7 +803,7 @@ def plan(question: str, index: TreeIndex, path_scores: list[PathScore], *, clien
         readme = index.read_leaf(ps.path)
         if readme is None:
             continue
-        candidates = readme_command_lines(readme)
+        candidates = readme_command_lines(readme, question=question)
         if debug:
             src_tags = [c[:20] for c, _ in candidates[:4]]
             _dbg(f"  路径 {ps.path}: {len(candidates)} 候选（树知识库） {src_tags}")

@@ -1,0 +1,34 @@
+man分流tree知识库
+把用户问题分为两种类型：知识型、调查型
+
+
+
+
+aing@zhentu ~/workRoom/makeAgent/MySysInfo.agent $ rg notes.append  mysysinfo/
+mysysinfo/composer.py
+511:            notes.append(f"工具未安装：{r.missing_bin or r.cmd}（已终端求助）")
+513:            notes.append(f"无权限执行：{r.cmd}")
+515:            notes.append(f"执行超时：{r.cmd}")
+517:            notes.append(f"运行时被拦截：{r.cmd}（{r.output}）")
+519:            notes.append(f"执行异常：{r.cmd}")
+522:                notes.append(f"输出超长已截断：{r.cmd}")
+526:                    notes.append(f"输出提示权限受限（可能需提权）：{r.cmd}")
+528:                    notes.append(f"命令无输出（exit={r.exit_code}，信息未获取）：{r.cmd}")
+531:            notes.append(f"规划命令被拦截：{bc}（{reason}）")
+680:                    notes.append("对账钩子检出硬冲突，已触发一次定向重写")
+686:                notes.append("重写后仍与实测冲突，降级为逐命令实测摘要")
+697:                notes.append(f"工具分按实测对账封顶：{env}（有效实测数据不足，LLM 自评 {raw}）")
+705:                notes.append(f"回答含工具输出未出现的数值（疑似幻觉，请复核）：{'、'.join(bad_nums)}")
+711:                notes.append(f"回答端口号 {bad_port} 超过 65535（不可能值，请复核）")
+718:                notes.append(f"回答含'未获取/没有发现'类结论，但 {contra[:40]} 存在实质性输出（疑似证据无视，请复核）")
+723:                notes.append(f"回答为肯定性结论，但 {zero_cmd[:40]} 输出明示零项（结论与输出相反，请复核）")
+729:                notes.append(f"回答引用了本轮未执行的命令及其结果（虚构执行，请复核）：{'、'.join(fab)}")
+735:                notes.append(f"回答计数 {cm[1]} 与 {cm[0]} 的清单行数 {cm[2]} 不符（3B 计数易漂移，请复核）")
+740:                notes.append(f"回答称'未启用/未启动'，但 {dm[:40]} 输出显示已启动/装载（结论与输出方向相反，请复核）")
+745:                notes.append(f"回答称'没有报错/错误'，但 {el[:40]} 返回多条错误级记录（结论与输出相反，请复核）")
+751:                notes.append(f"回答含工具输出未出现的实体名（疑似虚构，请复核）：{'、'.join(ents)}")
+754:            notes.append("零工具调用但回答使用'经过检查/实测结果'类执行归属措辞（疑似编造实测过程，请复核）")
+758:            notes.append("零工具调用但回答给出运行态存在性结论（知识冒充实测，请以实测复核）")
+767:        notes.append(f"{reason}，降级为逐命令摘要")
+aing@zhentu ~/workRoom/makeAgent/MySysInfo.agent $
+

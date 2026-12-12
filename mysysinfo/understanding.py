@@ -17,7 +17,7 @@ VETO_CONFORMITY_CAP = 80
 
 # D5：LEAF_PAT 只管 leaf 判定；INTENT_PAT 只管证据加权（词表未认领时的回落）
 LEAF_PAT = re.compile(
-    r"(多少|哪些|什么型号|什么规格|还剩|占用|当前|现在|列出|开了|用了|版本是|多大|多快|状态|清单|日志|支持)"
+    r"(多少|哪些|什么型号|什么规格|还剩|占用|当前|现在|列出|开了|用了|版本是|多大|多快|状态|清单|日志|支持|生效|启用|激活)"
 )
 CONCEPT_PAT = re.compile(
     r"(什么是|指什么|为什么|原理|概念|介绍|概述|总结|思路|方法论|怎么理解|区别|详解|讲解|有哪些方面|哪些方面|"
@@ -43,7 +43,7 @@ SYSTEM_U = (
     "选路提示：兼顾提问主语（问的是哪类对象：服务/进程/磁盘/软件包…）与提问意图（清单/大小/版本/运行态/原理…），"
     "两者须与节点职责同时对口；清单行内◇为节点职责、✗为排除指向，冲突时以✗为准。\n"
     "leaf判定示例：'cpu是什么型号'→true(需lscpu实测)；'装了哪些软件包'→true；'防火墙开了哪些规则'→true；"
-    "'磁盘剩多少'→true；'PAM四类阶段是什么'→false(概念)；'网络排查思路'→false(方法论)。\n"
+    "'磁盘剩多少'→true；'PAM生效了吗'→true(状态，需查本机配置与日志)；'PAM四类阶段是什么'→false(概念)；'网络排查思路'→false(方法论)。\n"
     "输出示例(domain=in)：\n"
     '{"restated":"磁盘剩余空间还有多少","domain":"in","paths":[{"path":"health-系统健康/磁盘空间","conformity":95,"leaf":true}],"expected_kids":[]}\n'
     "输出示例(domain=out)：\n"
@@ -251,7 +251,7 @@ def _normalize_paths(raw: list[PathScore], index: TreeIndex) -> list[PathScore]:
             break
     return out
 
-
+"""召回函数，三路"""
 def _recall(question: str, index: TreeIndex, direct_paths: list[str], *,
             debug: bool | None = None, client=None,
             embedder=None) -> list[str]:
@@ -480,13 +480,13 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
                  f"paths={_ps_brief(out.paths)} 总耗时={time.monotonic() - t0:.1f}s")
         return out
 
-    user = build_user_u(question, index)
-    direct: UOut | None = None
-    last: UOut | None = None
+    user_U = build_user_u(question, index)
+    O_direct: UOut | None = None
+    O_last: UOut | None = None
     for _ in range(2):
         t_call = time.monotonic()
         try:
-            out = chat_structured(UOut, SYSTEM_U, user, client=client)
+            out = chat_structured(UOut, SYSTEM_U, user_U, client=client)
         except LLMError:
             if debug:
                 _dbg(f"直选(LLM①)调用失败 耗时={time.monotonic() - t_call:.1f}s")
@@ -494,19 +494,19 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
         if out.domain == "in" and not out.paths:
             if debug:
                 _dbg(f"直选(LLM①)domain=in但paths为空 → 追加提示重试 耗时={time.monotonic() - t_call:.1f}s")
-            user += "\n\n注意：上次输出paths为空。domain=in时必须从清单中选出至少1条路径。"
-            last = out
+            user_U += "\n\n注意：上次输出paths为空。domain=in时必须从清单中选出至少1条路径。"
+            O_last = out
             continue
-        direct = out
-        direct.restated = _safe_restated(direct.restated, question, index)
+        O_direct = out
+        O_direct.restated = _safe_restated(O_direct.restated, question, index)
         if debug:
             _dbg(f"直选(LLM①)成功 耗时={time.monotonic() - t_call:.1f}s")
         break
-    if direct is not None and debug:
-        _dbg(f"直选(LLM①): restated={direct.restated!r} domain={direct.domain} "
-             f"paths={_ps_brief(direct.paths)} kids={direct.expected_kids}")
-    if direct is None:
-        restated = _safe_restated(last.restated if last and last.restated else "", question, index)
+    if O_direct is not None and debug:
+        _dbg(f"直选(LLM①): restated={O_direct.restated!r} domain={O_direct.domain} "
+             f"paths={_ps_brief(O_direct.paths)} kids={O_direct.expected_kids}")
+    if O_direct is None:
+        restated = _safe_restated(O_last.restated if O_last and O_last.restated else "", question, index)
         candidates = _recall(question, index, [], client=client, debug=cascade)
         paths: list[PathScore] | None = None
         if len(candidates) > 1:
@@ -526,7 +526,7 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
         if debug:
             _dbg("→ 域外(out)，无任何召回命中")
         return _finish(UOut(restated=restated, domain="out", paths=[], expected_kids=[]))
-    if direct.domain == "out":
+    if O_direct.domain == "out":
         qns = _nospace(question)
         maximal = _maximal_terms(qns, index)
         kw = keyword_fallback(question, index)
@@ -534,13 +534,13 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
         if debug:
             _dbg(f"直选判域外 → 关键词复核: kw={_ps_brief(kw)} 首路径ev={ev}")
         if kw and ev >= 3:
-            direct = UOut(restated=direct.restated, domain="in", paths=kw, expected_kids=[])
+            O_direct = UOut(restated=O_direct.restated, domain="in", paths=kw, expected_kids=[])
         else:
-            direct.paths = []
+            O_direct.paths = []
             if debug:
                 _dbg("→ 维持域外(out)")
-            return _finish(direct)
-    direct_valid = _normalize_paths(direct.paths, index)
+            return _finish(O_direct)
+    direct_valid = _normalize_paths(O_direct.paths, index)
     if debug:
         _dbg(f"直选纠偏(_normalize): {_ps_brief(direct_valid)}")
     #直选成功，然后作为一路来源，进行三路
@@ -551,31 +551,31 @@ def understand(question: str, index: TreeIndex, *, client=None, debug: bool | No
         if debug:
             _dbg(f"候选池为空 → keyword_fallback: {_ps_brief(fb)}")
         if fb:
-            direct.paths = _route_veto(_leaf_fix(fb, question, index), question, index, debug=cascade)
-            return _finish(direct)
-        direct.domain = "out"
-        direct.paths = []
+            O_direct.paths = _route_veto(_leaf_fix(fb, question, index), question, index, debug=cascade)
+            return _finish(O_direct)
+        O_direct.domain = "out"
+        O_direct.paths = []
         if debug:
             _dbg("→ 域外(out)")
-        return _finish(direct)
+        return _finish(O_direct)
     if len(candidates) > 1:
         t_call = time.monotonic()
         picks = _rerank(question, candidates, index, client)
         if picks:
-            direct.paths = picks
+            O_direct.paths = picks
             if debug:
                 _dbg(f"精排(LLM②): {_ps_brief(picks)} 耗时={time.monotonic() - t_call:.1f}s")
         else:
-            direct.paths = _fallback_order(direct_valid, candidates)
+            O_direct.paths = _fallback_order(direct_valid, candidates)
             if debug:
-                _dbg(f"精排失败/无效 → 降级召回序: {_ps_brief(direct.paths)} 耗时={time.monotonic() - t_call:.1f}s")
+                _dbg(f"精排失败/无效 → 降级召回序: {_ps_brief(O_direct.paths)} 耗时={time.monotonic() - t_call:.1f}s")
     else:
-        direct.paths = direct_valid or [
+        O_direct.paths = direct_valid or [
             PathScore(path=candidates[0], conformity=FALLBACK_CONFORMITY, leaf=index.is_leaf(candidates[0]))
         ]
         if debug:
-            _dbg(f"单候选跳过精排: {_ps_brief(direct.paths)}")
-    direct.paths = _leaf_fix(direct.paths, question, index)
-    direct.paths = _route_veto(direct.paths, question, index, debug=cascade)
-    direct.paths = _subject_backstop(direct.paths, question, index)
-    return _finish(direct)
+            _dbg(f"单候选跳过精排: {_ps_brief(O_direct.paths)}")
+    O_direct.paths = _leaf_fix(O_direct.paths, question, index)
+    O_direct.paths = _route_veto(O_direct.paths, question, index, debug=cascade)
+    O_direct.paths = _subject_backstop(O_direct.paths, question, index)
+    return _finish(O_direct)

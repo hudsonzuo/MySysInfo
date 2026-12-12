@@ -408,6 +408,29 @@ class TestPlan(unittest.TestCase):
         self.assertNotIn("use_authtok", cands)
         self.assertIn("uptime", cands)
 
+    def test_truncation_ranks_by_question_relevance(self):
+        # S10.5：A1 同型——TOOL 头文档序最前，截断须按提问相关性，不得挤掉围栏策展命令
+        tools = ", ".join(f"tool{i}" for i in range(20))
+        readme = (
+            f"来源：实测 TOOL:{tools}\n\n"
+            "## 通用\n\n```\ntool0 -x\n```\n\n"
+            "## 端口监听\n\n```\nss -tlnp\n```\n"
+        )
+        out = readme_command_lines(readme, limit=5, question="现在哪些端口在监听")
+        cmds = [c for c, _ in out]
+        self.assertIn("ss -tlnp", cmds)
+        out_noq = readme_command_lines(readme, limit=5)
+        self.assertNotIn("ss -tlnp", [c for c, _ in out_noq])
+
+    def test_truncation_latin_word_match(self):
+        readme = (
+            "来源：实测 TOOL:a, b, c, d, e\n\n"
+            "## 通用\n\n```\na -x\nb -x\nc -x\nd -x\ne -x\n```\n\n"
+            "## 服务状态\n\n```\nsystemctl status sshd\n```\n"
+        )
+        out = readme_command_lines(readme, limit=3, question="sshd 服务状态")
+        self.assertIn("systemctl status sshd", [c for c, _ in out])
+
 
 if __name__ == "__main__":
     unittest.main()

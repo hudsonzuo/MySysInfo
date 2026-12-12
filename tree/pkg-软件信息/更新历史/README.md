@@ -3,7 +3,7 @@
 路径：pkg-软件信息/更新历史
 定位：最近装/更新过什么、什么时候——emerge.log 判读 + 内核待重启判定
 来源：实测 TOOL:tail, grep, stat, uname, readlink；FILE:/var/log/emerge.log
-验证：2026-11-22
+验证：2026-12-12
 
 ## 历史实测（快照，勿作现状）
 快照日期：2026-11-22

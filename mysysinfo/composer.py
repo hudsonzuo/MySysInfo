@@ -532,10 +532,45 @@ def collect_capability_notes(exec_results: list[ExecResult], plan_res: PlanResul
     return notes
 
 
+_OVERVIEW_GUIDANCE = (
+    "\n【概览级探测声明（D-Q 裁决 b，2026-12-13）】本次回答基于聚合节点的概览级探测——"
+    "该节点无策展命令（工具参数为自动适配），实测覆盖面有限。answer 须明确声明概览属性，"
+    "并在末尾附'细化建议'：引用叶子文档'子节点'清单中的主题，建议用户细化提问以获得逐项实测。"
+    "禁止宣称已全面检查。")
+
+
+def _has_curated_commands(readme: str) -> bool:
+    in_fence = False
+    for ln in readme.splitlines():
+        if ln.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence and re.match(r"^[a-z][\w.-]*[ \t]", ln):
+            return True
+    return False
+
+
+def _overview_hint(u: UOut, index: TreeIndex) -> str:
+    """调查型∧聚合叶（有子节点且 README 无围栏策展命令）→ 概览声明注入（§4.8 二相性落地）。"""
+    if not u.paths or not u.paths[0].leaf:
+        return ""
+    top = u.paths[0].path
+    if not any(p.startswith(top + "/") for p in index.paths):
+        return ""
+    readme = index.read_leaf(top)
+    if readme is None or _has_curated_commands(readme):
+        return ""
+    return _OVERVIEW_GUIDANCE
+
+
 def build_user_c(question: str, u: UOut, plan_res: PlanResult | None,
-                 exec_results: list[ExecResult], index: TreeIndex) -> str:
+                 exec_results: list[ExecResult], index: TreeIndex,
+                 overview_hint: str = "") -> str:
     lines = [f"用户提问：{question}"]
     lines.append("知识树路径：" + ("、".join(f"{p.path}({p.conformity},{'细化' if p.leaf else '粗粒度'})" for p in u.paths) or "无"))
+    hint = overview_hint or _overview_hint(u, index)
+    if hint:
+        lines.append(hint)
     if exec_results:
         lines.append("命令执行记录（每条含证据语义标注，供逐条对账）：")
         for i, r in enumerate(exec_results, 1):
@@ -598,6 +633,7 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
     out: COut | None = None
 
     user_msg = build_user_c(question, u, plan_res, exec_results, index)
+    overview_hint = _overview_hint(u, index)
     try:
         for attempt in range(2):
             out = chat_structured(COut, SYSTEM_C, user_msg, client=client)
@@ -613,6 +649,17 @@ def compose(question: str, u: UOut, plan_res: PlanResult | None, exec_results: l
                 out = None
         except LLMError:
             out = None
+    # D-Q b 合规钩子：概览声明缺失（3B 实测会忽视注入指引）→ 定向重写一次
+    if out is not None and overview_hint and not any(k in out.answer for k in ("概览", "细化")):
+        try:
+            out2 = chat_structured(COut, SYSTEM_C, user_msg + (
+                "\n\n概览声明缺失：本回答基于聚合节点的概览级探测（实测覆盖面有限），"
+                "必须在 answer 中明确声明概览属性，并在末尾给出'细化建议'"
+                "（引用该节点子节点主题，建议用户细化提问）。禁止宣称已全面检查。"), client=client)
+            if out2 is not None and not _degenerate(out2, tool_mode):
+                out = out2
+        except LLMError:
+            pass
     # T2-B（第二阶段）：硬冲突 → 定向反馈重写一次；重写成功后仍冲突 → 降级为逐命令实测摘要
     conflict_degraded = False
     if out is not None and tool_mode:

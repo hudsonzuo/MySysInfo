@@ -176,6 +176,11 @@ def _check_argv(bin_name: str, args: list[str]) -> tuple[bool, str]:
     if bin_name == "ping" and args and not any(
             a.startswith(("-c", "-w", "-W", "--count")) for a in args):
         return False, "ping 须带 -c 或 -w 限定次数/时限（防无限跑）"
+    # D-Q 烟测实证（2026-12-13）：journalctl 的 vacuum/rotate 族为写操作（删除旧日志），
+    # 弱策展裸名 + S2 从 man EXAMPLES 适配出 --vacuum-time 曾穿透只读门
+    if bin_name == "journalctl" and any(
+            a.startswith(("--vacuum", "--rotate", "--flush", "--sync")) for a in args):
+        return False, "journalctl 禁止维护参数（vacuum/rotate/flush/sync 均有写副作用）"
     return True, ""
 
 

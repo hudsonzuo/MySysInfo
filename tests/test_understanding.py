@@ -445,3 +445,17 @@ class TestKeywordFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLeafHeuristicEffectWords(unittest.TestCase):
+    def test_effect_words_force_leaf(self):
+        from mysysinfo.understanding import LEAF_PAT, CONCEPT_PAT
+        for q in ("pam生效了吗", "sshd 启用了吗", "加密激活了吗？"):
+            self.assertTrue(LEAF_PAT.search(q), q)
+            self.assertFalse(CONCEPT_PAT.search(q), q)
+
+    def test_methodology_with_effect_word_not_forced(self):
+        from mysysinfo.understanding import CONCEPT_PAT, LEAF_PAT
+        q = "怎么配置才能生效"
+        self.assertTrue(LEAF_PAT.search(q))
+        self.assertTrue(CONCEPT_PAT.search(q))

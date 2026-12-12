@@ -2,17 +2,18 @@
 
 路径：safe-安全/防火墙
 定位：**跨类入口**——本体在 [net-网络/网络安全/](../../net-网络/网络安全/)（nftables）；本节点给核实与改规则的操作指引
-来源：实测（状态详见本体节点）
-验证：2026-12-11
+来源：实测（状态详见本体节点）；TOOL:nft
+验证：2026-12-12
 
 ## 历史实测（快照，勿作现状）
 
-快照日期：2026-12-11
+快照日期：2026-12-12
 再验证命令：journalctl -b -u nftables-load
 再验证命令：systemctl status nftables-load
 
 - 快照当时：规则开机已装载（nftables-load 实证）；内容未核实
 - 快照（2026-12-11 复测）：systemctl status nftables-load 退出状态为 3，服务处于 inactive 状态
+- 快照（2026-12-12 复测）：systemctl status nftables-load 退出状态为 3，服务处于 inactive 状态
 
 ## 核实 SOP（待办，5 分钟）
 

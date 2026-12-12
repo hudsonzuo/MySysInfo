@@ -2,8 +2,8 @@
 
 路径：bootup-系统启动/03-内核阶段/进程管理
 定位：内核期进程骨架的建立（0/1/2 号进程）+ 调度与 cgroup 运行态（PREEMPT 等静态模型 → OS-基础信息/内核）
-来源：实测 TOOL:ps, pstree；FILE:/proc/sched
-验证：2026-12-11
+来源：实测 TOOL:ps, pstree；FILE:/proc/schedstat, FILE:/proc/PID/schedstat, FILE:/proc/PID/sched
+验证：2026-12-12
 
 ## 历史实测（快照，勿作现状）
 快照日期：2026-10-25

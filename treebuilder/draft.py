@@ -15,7 +15,7 @@ from mysysinfo.treeindex import TreeIndex
 
 from .collect import _match
 from .contract import DraftEdit, NodeFinding, ProbeResult, VerifyReport
-from .verify import verify as _verify
+from .verify import _SNAP_SEC_RE, verify as _verify
 
 DEFAULT_MODEL = "qwen3:14b"
 PROBE_OUT_CAP = 800
@@ -64,9 +64,11 @@ SYSTEM = """你是 Linux 知识树（tree/）的重建起草器。针对失效�
 4. 快照节：必须含"快照日期："行与"勿作现状"标注；快照日期更新为今日。\
 **旧行 append-only——快照=历史，旧数值过时是预期状态，不是要修正的错误**：\
 原快照节中以 "|" 或 "- " 开头的数据行一字不改原样保留；\
-处置 output_drift 失效的唯一正确方式是**在既有快照节内追加新行**（行内标注复测日期），\
-**禁止另建第二个快照节/新节**；\
-若探测输出中有逐字对应的新值则写入并配 claim；若无（如计数不在输出中）则只追加说明行（不含数值）。\
+处置 output_drift 失效的唯一正确方式是**在既有快照节内追加数据行**。\
+**输出中禁止出现任何以"## 快照"、"## 历史实测"、"## 当前环境实测"开头的新节头行**\
+（逐字复制原节头除外）——机械校验对该类行直接硬拒，写了必被拒。\
+复测数据按原格式追加：表格快照加行（如 \`| 项（复测 2026-12-12） | 值 | 说明 |\`）；\
+条目快照加行（如 \`- 快照（2026-12-12 复测）：world 129 行\`）。\
 修改范式（**仅示意，禁止把示例文本抄进 README**）：
 原文：  快照日期：<旧日期>
         - 快照当时：<旧实测行>
@@ -138,6 +140,61 @@ def _findings_block(findings: list[NodeFinding]) -> str:
 def _closed_cmds_block(probes: list[ProbeResult]) -> str:
     ok = [p.cmd for p in probes if p.status == "ok" and p.exit == 0]
     return "\n".join(f"- {c}" for c in ok) or "（无——此时只能删除坏命令，不能替换）"
+
+
+def _section_end(lines: list[str], start: int) -> int:
+    for i in range(start + 1, len(lines)):
+        if lines[i].startswith("## "):
+            return i
+    return len(lines)
+
+
+def normalize_snap_sections(orig: str, new: str, today: date) -> str:
+    """S10.2b 机械规范化：LLM 新建的快照类节（非原文节头）→ 原文节头 + 注入快照日期 + 移位至原文快照节之后。
+
+    形式由代码修复（节头文字/位置/日期行），内容（数据行）逐字节保留——仍全过三关；
+    动机：14B 对"在既有节内追加"的行为训练失败（3 轮打回不变），但新节内容通常合规。
+    """
+    orig_lines = orig.splitlines()
+    orig_heads = [l.strip() for l in orig_lines
+                  if l.startswith("## ") and _SNAP_SEC_RE.search(l)]
+    if not orig_heads:
+        return new
+    new_lines = new.splitlines()
+    new_bad_heads = {i for i, l in enumerate(new_lines)
+                     if l.startswith("## ") and _SNAP_SEC_RE.search(l)
+                     and l.strip() not in orig_heads}
+    if not new_bad_heads:
+        return new
+
+    bodies: list[str] = []
+    drop: set[int] = set()
+    for i in sorted(new_bad_heads):
+        end = _section_end(new_lines, i)
+        drop.update(range(i, end))
+        body = [l for l in new_lines[i + 1:end]]
+        if body and body[0].strip():
+            bodies.append(body)
+        else:
+            bodies.append(body[1:] if body else [])
+
+    kept = [l for i, l in enumerate(new_lines) if i not in drop]
+
+    anchor_end = 0
+    for i, l in enumerate(kept):
+        if l.strip() in orig_heads:
+            anchor_end = max(anchor_end, _section_end(kept, i))
+
+    block = [orig_heads[-1], ""]
+    date_line = f"快照日期：{today.isoformat()}"
+    body_all: list[str] = []
+    for b in bodies:
+        body_all.extend(l for l in b if not l.strip().startswith("快照日期"))
+        body_all.append("")
+    block.append(date_line)
+    block.extend(body_all)
+    out = kept[:anchor_end] + block + kept[anchor_end:]
+    return "\n".join(out) + ("\n" if new.endswith("\n") else "")
 
 
 def build_user(path: str, readme: str, parent_path: str | None, parent_readme: str,
@@ -221,6 +278,16 @@ def draft_all(
                     path=path, reasons=["LLM 未产出任何草稿（edits 为空）"]))
                 terminal = True
                 break
+            for e in batch.edits:
+                if e.file != "README.md" or not index.has(e.path):
+                    continue
+                orig_file = index.root / e.path / "README.md"
+                if orig_file.is_file():
+                    try:
+                        orig_text = orig_file.read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        continue
+                    e.new_text = normalize_snap_sections(orig_text, e.new_text, today)
             reports = verify_fn(index, batch.edits, probes, findings,
                                 new_node_quota=new_node_quota)
             if all(r.passed for r in reports):

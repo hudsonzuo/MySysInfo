@@ -168,6 +168,19 @@ def _check_snap_rows(orig: str, new: str) -> list[str]:
     return rejects
 
 
+def _check_snap_section_headers(orig: str, new: str) -> list[str]:
+    """T8 快照节头白名单：草稿中的快照类节头（## 快照/历史实测/当前环境实测）必须逐字来自原文
+    ——禁止另建新名快照节（rebuild needs_human 主导模式"## 快照（复测）"占 10/15 的机械根治）；
+    同名续写块（在既有节后追加同头内容）不受限，内容由 _check_snap_format/_check_snap_rows 把关。"""
+    orig_heads = {ln.strip() for ln in orig.splitlines()
+                  if ln.startswith("## ") and _SNAP_SEC_RE.search(ln)}
+    rejects = []
+    for ln in new.splitlines():
+        if ln.startswith("## ") and _SNAP_SEC_RE.search(ln) and ln.strip() not in orig_heads:
+            rejects.append(f"新增快照节头（须在既有快照节内追加，禁止另建新节）：{ln.strip()[:40]}")
+    return rejects
+
+
 def _check_snap_format(orig: str, new: str) -> list[str]:
     orig_blocks = {"\n".join([h, *b]) for h, b in _snap_blocks(orig)}
     rejects = []
@@ -294,6 +307,7 @@ def verify(
                     w3r.extend(_check_w3_5(orig, d.new_text, free, allow_tail))
                     w3r.extend(_check_snap_format(orig, d.new_text))
                     w3r.extend(_check_snap_rows(orig, d.new_text))
+                    w3r.extend(_check_snap_section_headers(orig, d.new_text))
                     w3r.extend(_check_header_verify_line(orig, d.new_text))
                 outputs_text = "\n".join(
                     _read(Path(p.out_path)) for p in probes_by_path.get(d.path, []))

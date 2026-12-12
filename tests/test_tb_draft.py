@@ -189,6 +189,36 @@ class V6NewNodeFixture(DraftFixture):
         ]}, ensure_ascii=False)
 
 
+    def test_new_section_normalized_to_pass(self):
+        bad = GOOD_DRAFT.replace(
+            "## 正文",
+            "## 快照（2026-12-10 复测）\n\n- 复测：计数 214\n\n## 正文")
+        client = FakeClient([_batch(bad)])
+        outcome = draft_all(self.index, self.probes, self.findings, client=client,
+                            today=date(2026, 12, 10))
+        self.assertEqual(len(outcome.drafts), 1)
+        self.assertTrue(all(r.passed for r in outcome.reports),
+                        [r.rejects for r in outcome.reports if not r.passed])
+        text = outcome.drafts[0].new_text
+        self.assertNotIn("## 快照（2026-12-10 复测）", text)
+        self.assertIn("- 复测：计数 214", text)
+        self.assertLess(text.index("- 复测：计数 214"),
+                        text.index("## 正文"), "复测行应移至既有快照节内")
+
+
+class TestNormalizeSnapSections(DraftFixture):
+    def test_no_new_section_untouched(self):
+        from treebuilder.draft import normalize_snap_sections
+        out = normalize_snap_sections(LEAF_README, GOOD_DRAFT, date(2026, 12, 10))
+        self.assertEqual(out, GOOD_DRAFT)
+
+    def test_no_orig_snapshot_untouched(self):
+        from treebuilder.draft import normalize_snap_sections
+        orig = "# 无快照节\n\n## 正文\n\n```\ncat x\n```\n"
+        new = orig + "\n## 快照（复测）\n- x\n"
+        self.assertEqual(normalize_snap_sections(orig, new, date(2026, 12, 10)), new)
+
+
 class TestV6NewNode(V6NewNodeFixture):
     def test_new_node_batch_accepted_end_to_end(self):
         client = FakeClient([self._new_node_batch()])

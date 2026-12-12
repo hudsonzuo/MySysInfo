@@ -2,7 +2,7 @@
   
 路径：bootup-系统启动/02-bootloader阶段  
 定位：固件交棒后，引导程序定位并加载内核+initramfs（本机为 UKI 一体镜像），传 cmdline 后跳入内核  
-来源：实测 TOOL:bootctl；FILE:/proc/cmdline, /efi/loader/loader.conf（读需 root）  
+来源：实测 TOOL:bootctl, efibootmgr；FILE:/proc/cmdline, /efi/loader/loader.conf（读需 root）  
 验证：2026-10-25  
   
 ## 历史实测（快照，勿作现状）

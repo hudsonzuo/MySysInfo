@@ -1,6 +1,7 @@
 # 硬件  
   
 路径：底层不变/硬件  
+来源：实测 TOOL:sensors, nvidia-smi, dmidecode
   
 硬件设备大类索引。  
   

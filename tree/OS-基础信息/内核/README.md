@@ -2,7 +2,7 @@
   
 路径：OS基础信息/内核  
 定位：**静态配置数据**（动态运行数据 → bootup-系统启动/设备信息）  
-来源：实测 FILE:/proc/config.gz, TOOL:sysctl, DIR:/sys  
+来源：实测 FILE:/proc/config.gz, TOOL:sysctl, DIR:/sys, modinfo
 验证：2026-10-24  
   
 只关注 linux 内核（本机 6.18.38-gentoo-dist，dist-kernel，2026-07-20 构建，gentoo-kernel ebuild）。  

@@ -2,8 +2,8 @@
 
 路径：safe-安全/行为审计
 定位：特征码失效场景下的**行为面**监测——三件套替代链 + 周审清单 + 红旗分级
-来源：实测 TOOL:journalctl, lsmod, ss；FILE:/etc/ld.so.preload（不存在 ✓）
-验证：2026-12-11
+来源：实测 TOOL:journalctl, lsmod, ss, ausearch, aureport, auditctl；FILE:/etc/ld.so.preload（不存在 ✓）
+验证：2026-12-12
 
 ## 历史实测（快照，勿作现状）
 > 原分区：能力现状（auditd/eBPF 缺位下的替代链）
@@ -19,7 +19,7 @@
 
 ## 三件套落地 SOP（一次配置，长期自动）
 
-``` 
+```
 # ① 模块基线（今日建）
 lsmod | awk '{print $1}' | sort > ~/.security/lsmod.baseline
 

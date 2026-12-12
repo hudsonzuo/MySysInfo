@@ -255,6 +255,19 @@ class TestW3(VerifyFixture):
         self.assertFalse(r.passed)
         self.assertTrue(any("快照旧行须逐字保留" in x for x in r.rejects))
 
+    def test_new_snap_section_header_rejected(self):
+        d = LEAF_README + "\n## 快照（2026-12-12 复测）\n\n- 复测：计数 214\n"
+        r = self._one([self._draft(d)])
+        self.assertFalse(r.passed)
+        self.assertTrue(any("新增快照节头" in x for x in r.rejects))
+
+    def test_same_header_continuation_passes(self):
+        d = LEAF_README.replace(
+            "| 计数 | 214 |",
+            "| 计数 | 214 |\n\n## 历史实测（快照，勿作现状）\n\n快照日期：2026-12-10\n| 复测 | 214 |")
+        r = self._one([self._draft(d)])
+        self.assertTrue(r.passed, r.rejects)
+
     def test_report_contract_roundtrip(self):
         r = self._one([self._draft(LEAF_README.replace("定位：测试", "定位：改"))])
         VerifyReport.model_validate(r.model_dump(mode="json"))

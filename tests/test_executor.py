@@ -479,3 +479,18 @@ class Test1122Fixes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestJournalctlWriteGuard(unittest.TestCase):
+    def test_vacuum_blocked(self):
+        from mysysinfo.executor import static_check
+        for bad in ("journalctl --vacuum-time=49d", "journalctl --vacuum-size=100M",
+                    "journalctl --rotate", "journalctl --flush"):
+            ok, reason = static_check(bad)
+            self.assertFalse(ok, bad)
+            self.assertIn("journalctl", reason)
+
+    def test_read_usage_allowed(self):
+        from mysysinfo.executor import static_check
+        ok, _ = static_check("journalctl -b --no-pager | head -20")
+        self.assertTrue(ok)

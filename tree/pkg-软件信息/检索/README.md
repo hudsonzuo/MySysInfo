@@ -2,7 +2,7 @@
   
 路径：pkg-软件信息/检索  
 定位：仓库里"有什么可装"——从任何线索到包名的三向查找  
-来源：实测 TOOL:eix, equery, qfile；DIR:/var/db/repos/gentoo  
+来源：实测 TOOL:eix, equery, qfile, qsearch；DIR:/var/db/repos/gentoo  
 验证：2026-10-25  
   
 ## 三向查找  

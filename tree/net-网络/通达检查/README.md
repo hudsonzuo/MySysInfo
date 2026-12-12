@@ -2,7 +2,7 @@
   
 路径：net-网络/通达检查  
 定位：网络不通时的分层定位法——由下至上四层查  
-来源：实测 TOOL:ping；工具链可用性确认（bind 全家桶、traceroute、nc）  
+来源：实测 TOOL:ping, dig, host, nslookup, curl；工具链可用性确认（bind 全家桶、traceroute、nc）  
 验证：2026-10-26  
   
 ## 四层检查（由下至上）  

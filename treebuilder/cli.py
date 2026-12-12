@@ -26,8 +26,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="treebuilder",
         description="tree 知识库重建/更新辅助 agent（维护态工具，产出止于 git 工作区草稿，commit 由管理员完成）",
     )
-    parser.add_argument("mode", choices=["check", "draft", "rebuild"],
-                        help="check=巡检只读；draft=对失效节点产草稿；rebuild=新环境全量重建")
+    parser.add_argument("mode", choices=["check", "draft", "rebuild", "gaps"],
+                        help="check=巡检只读；draft=对失效节点产草稿；rebuild=新环境全量重建；"
+                             "gaps=man 资源差集建议清单（不写树）")
     parser.add_argument("path", nargs="?", default=None,
                         help="tree 路径过滤器（默认全量，如 pkg-软件信息/已装清单）")
     parser.add_argument("--stale-days", type=_positive_int, default=DEFAULT_STALE_DAYS,
@@ -97,7 +98,7 @@ def run_check(args) -> int:
     findings = compare(index, probes, stale_days=args.stale_days, path_filter=args.path)
     for f in findings:
         print(f"  [{f.kind}] {f.path}：{f.evidence}")
-    report_path = REPORTS_ROOT / f"{datetime.now().strftime('%Y%m%d')}-check.md"
+    report_path = REPORTS_ROOT / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-check.md"
     _write_check_report(args, findings, probes, skipped, report_path)
     print(f"[check] 失效 {len(findings)} 条；报告：{report_path}")
     return 1 if findings else 0
@@ -128,7 +129,7 @@ def run_draft(args) -> int:
         return 2
     written = apply_drafts(outcome.drafts, index) if outcome.drafts else []
     new_nodes = sorted({d.path for d in outcome.drafts if d.path not in index.paths})
-    report_path = REPORTS_ROOT / f"{date.today().strftime('%Y%m%d')}-draft.md"
+    report_path = REPORTS_ROOT / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-draft.md"
     write_draft_report(report_path, outcome=outcome, findings=findings, probes=probes,
                        skipped=skipped, written=written, args=args, new_nodes=new_nodes)
     print(f"[draft] 草稿 {len(outcome.drafts)} 份已写工作区（needs_human {len(outcome.needs_human)}）；"
@@ -165,8 +166,8 @@ def run_rebuild(args) -> int:
         return 2
     written = apply_drafts(outcome.drafts, index) if outcome.drafts else []
     new_nodes = sorted({d.path for d in outcome.drafts if d.path not in index.paths})
-    report_path = REPORTS_ROOT / f"{date.today().strftime('%Y%m%d')}-rebuild.md"
-    write_draft_report(report_path, outcome=outcome, findings=findings, probes=probes,
+    report_path = REPORTS_ROOT / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-rebuild.md"
+    write_draft_report(report_path, outcome=outcome, findings=findings, probes=probes, mode="rebuild",
                        skipped=skipped, written=written, args=args, new_nodes=new_nodes)
     print(f"[rebuild] 草稿 {len(outcome.drafts)} 份已写工作区（needs_human {len(outcome.needs_human)}）；"
           f"报告：{report_path}")
@@ -184,6 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_draft(args)
     if args.mode == "rebuild":
         return run_rebuild(args)
+    if args.mode == "gaps":
+        from mysysinfo.treeindex import TreeIndex
+        from .gaps import run_gaps
+        return run_gaps(args, TreeIndex())
     return 2
 
 

@@ -2,7 +2,7 @@
   
 路径：net-网络/端口与负载  
 定位：本机对外暴露面（监听/连接/扫描）与协议负载读数——网络侧"资源占用"  
-来源：实测 TOOL:ss, nmap, nstat, ip；FILE:/etc/services  
+来源：实测 TOOL:ss, nmap, nstat, ip, netstat；FILE:/etc/services  
 验证：2026-10-26  
   
 ## 历史实测（快照，勿作现状）

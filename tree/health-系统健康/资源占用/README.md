@@ -2,7 +2,7 @@
   
 路径：health-系统健康/资源占用  
 定位：四维资源读数与热点定位（机制本体：内存 → bootup/03-内核阶段/内存管理、进程 → 进程管理）  
-来源：实测 TOOL:free, ps, uptime, vmstat, ss  
+来源：实测 TOOL:free, ps, uptime, vmstat, ss, iostat, pidstat, slabtop
 验证：2026-10-25  
   
 ## 工具矩阵  

@@ -3,7 +3,7 @@
 路径：bootup-系统启动/05-init阶段/内核模块加载
 定位：用户空间的模块加载编排——强制清单（modules-load.d）+ 参数/黑名单（modprobe.d）+ systemd-modules-load 服务（探测绑定机制 → 03-内核阶段/硬件驱起；=m 清单静态 → OS/内核/内核模块）
 来源：实测 DIR:/etc/modules-load.d, /run/modules-load.d, /usr/lib/modules-load.d, /etc/modprobe.d；TOOL:lsmod
-验证：2026-12-11
+验证：2026-12-12
 
 ## 历史实测（快照，勿作现状）
 
@@ -23,6 +23,14 @@
 - 快照当时：/run/modules-load.d 不存在（ls 命令失败）
 - 快照（2026-12-11 复测）：/etc/modules-load.d 和 /usr/lib/modules-load.d 仍为空 → 无强制加载清单，模块全靠 udev 按需（modalias）加载
 - 快照（2026-12-11 复测）：已加载 123 个模块（lsmod | wc -l）
+- /etc/modprobe.d/ 快照当时三件：
+  - `nvidia.conf` — blacklist nouveau/nova_core；nvidia 参数（NVreg_UseKernelSuspendNotifiers=1、DeviceFile* 权限组）；alias char-major-195 → nvidia
+  - `ppp.conf`、`tuned.conf`
+
+快照日期：2026-12-12
+- 快照（2026-12-12 复测）：/run/modules-load.d 不存在（ls 命令失败）
+- 快照（2026-12-12 复测）：/etc/modules-load.d 和 /usr/lib/modules-load.d 仍为空 → 无强制加载清单，模块全靠 udev 按需（modalias）加载
+- 快照（2026-12-12 复测）：已加载 123 个模块（lsmod | wc -l）
 - /etc/modprobe.d/ 快照当时三件：
   - `nvidia.conf` — blacklist nouveau/nova_core；nvidia 参数（NVreg_UseKernelSuspendNotifiers=1、DeviceFile* 权限组）；alias char-major-195 → nvidia
   - `ppp.conf`、`tuned.conf`

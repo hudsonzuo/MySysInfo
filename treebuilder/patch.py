@@ -99,11 +99,12 @@ def write_draft_report(
     args,
     new_nodes: list[str] | None = None,
     today: date | None = None,
+    mode: str = "draft",
 ) -> Path:
     today = today or date.today()
     passed = sum(1 for r in outcome.reports if r.passed)
     lines = [
-        f"# TreeBuilder draft 报告 {today.isoformat()}",
+        f"# TreeBuilder {mode} 报告 {today.isoformat()}",
         "",
         f"- 过滤器：{args.path or '（全量）'}；模型：{args.model}；"
         f"stale_days={args.stale_days}；new_node_quota={args.new_node_quota}",

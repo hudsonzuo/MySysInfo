@@ -72,6 +72,66 @@ class TestRunRebuild(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("拒绝启动", buf.getvalue())
 
+    def test_check_compare_receives_path_filter(self):
+        captured = {}
+
+        def fake_compare(index, probes, *, stale_days=90, today=None, path_filter=None):
+            captured["path_filter"] = path_filter
+            return []
+
+        with patch.object(self.cli, "REPORTS_ROOT", Path(self.tmp.name)), \
+             patch("treebuilder.collect.collect", return_value=([], [])), \
+             patch("treebuilder.compare.compare", side_effect=fake_compare):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = self.cli.run_check(self.cli.parse_args(["check", "pkg-软件信息"]))
+        self.assertEqual(rc, 0)
+        self.assertEqual(captured["path_filter"], "pkg-软件信息")
+
+
+class TestNormFilter(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name) / "tree"
+        (root / "X/leaf").mkdir(parents=True)
+        (root / "X/leaf/README.md").write_text("# t\n", encoding="utf-8")
+        from mysysinfo.treeindex import TreeIndex
+        self.index = TreeIndex(root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _norm(self, raw):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            out = self.cli_mod._norm_filter(self.index, raw)
+        return out, buf.getvalue()
+
+    @property
+    def cli_mod(self):
+        import treebuilder.cli as cli
+        return cli
+
+    def test_strips_tree_prefix(self):
+        out, _ = self._norm("tree/X/leaf")
+        self.assertEqual(out, "X/leaf")
+
+    def test_strips_leading_slash(self):
+        out, _ = self._norm("/X/leaf")
+        self.assertEqual(out, "X/leaf")
+
+    def test_plain_path_untouched(self):
+        out, _ = self._norm("X")
+        self.assertEqual(out, "X")
+
+    def test_no_match_warns(self):
+        out, msg = self._norm("不存在/节点")
+        self.assertEqual(out, "不存在/节点")
+        self.assertIn("未命中任何叶子", msg)
+
+    def test_none_passthrough(self):
+        self.assertIsNone(self.cli_mod._norm_filter(self.index, None))
+
 
 class TestRunCheck(unittest.TestCase):
     def setUp(self):

@@ -68,17 +68,33 @@ def _write_check_report(args, findings, probes, skipped, report_path: Path) -> N
     report_path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _norm_filter(index, raw: str | None) -> str | None:
+    """tree 路径过滤器规范化：剥文件系统式前缀（tree/…），未命中 0 叶时提示正确格式。"""
+    if not raw:
+        return None
+    root_name = index.root.name
+    for prefix in (f"{root_name}/", "/"):
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):]
+    from .collect import _match
+    if not any(_match(l, raw) for l in index.leaves):
+        print(f"[treebuilder] 提示：过滤器 {raw!r} 未命中任何叶子——"
+              f"tree 路径格式如 {sorted(index.leaves)[0].split('/')[0]}/<节点>（不带 {root_name}/ 前缀、不带斜杠开头）")
+    return raw or None
+
+
 def run_check(args) -> int:
     from mysysinfo.treeindex import TreeIndex
     from .collect import collect
     from .compare import compare
 
     index = TreeIndex()
+    args.path = _norm_filter(index, args.path)
     print(f"[check] 采集 {len(index.leaves)} 叶…" if not args.path else
           f"[check] 采集（过滤器 {args.path}）…")
     probes, skipped = collect(index, args.path)
     print(f"[check] 探测 {len(probes)} 条，skipped {len(skipped)}；比对…")
-    findings = compare(index, probes, stale_days=args.stale_days)
+    findings = compare(index, probes, stale_days=args.stale_days, path_filter=args.path)
     for f in findings:
         print(f"  [{f.kind}] {f.path}：{f.evidence}")
     report_path = REPORTS_ROOT / f"{datetime.now().strftime('%Y%m%d')}-check.md"
@@ -95,6 +111,7 @@ def run_draft(args) -> int:
     from .patch import apply_drafts, check_clean_worktree, write_draft_report
 
     index = TreeIndex()
+    args.path = _norm_filter(index, args.path)
     ok, reason = check_clean_worktree(index.root.parent)
     if not ok:
         print(f"[draft] 拒绝启动——{reason}")
@@ -130,14 +147,15 @@ def run_rebuild(args) -> int:
     from .patch import apply_drafts, check_clean_worktree, write_draft_report
 
     index = TreeIndex()
+    args.path = _norm_filter(index, args.path)
     ok, reason = check_clean_worktree(index.root.parent)
     if not ok:
         print(f"[rebuild] 拒绝启动——{reason}")
         return 2
     print(f"[rebuild] 新环境重建：全量 {len(index.leaves)} 叶（一级骨架冻结，"
-          f"二级及以下可新建，配额 {args.new_node_quota}）…")
-    probes, skipped = collect(index)
-    findings = compare(index, probes, stale_days=args.stale_days)
+          f"二级及以下可新建，配额 {args.new_node_quota}）；过滤器 {args.path or '无'}…")
+    probes, skipped = collect(index, args.path)
+    findings = compare(index, probes, stale_days=args.stale_days, path_filter=args.path)
     print(f"[rebuild] 探测 {len(probes)} 条，失效 {len(findings)} 条；起草（模型 {args.model}）…")
     try:
         outcome = draft_all(index, probes, findings, model=args.model,

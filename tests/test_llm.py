@@ -136,3 +136,36 @@ class TestEnumInduction(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLLMStats(unittest.TestCase):
+    def test_stats_collected_with_ollama_metrics(self):
+        import mysysinfo.llm as llm_mod
+        llm_mod.reset_llm_stats()
+        resp = SimpleNamespace(
+            message=SimpleNamespace(content='{"a": 42}'),
+            prompt_eval_count=100, eval_count=50,
+            prompt_eval_duration=1_500_000_000, eval_duration=2_000_000_000)
+        c = FakeClientWithResp(resp)
+        chat_structured(Demo, "sys", "usr", client=c)
+        self.assertEqual(len(llm_mod.LLM_STATS), 1)
+        s = llm_mod.LLM_STATS[0]
+        self.assertEqual((s["prompt_toks"], s["eval_toks"]), (100, 50))
+        self.assertAlmostEqual(s["prompt_ms"], 1500.0)
+        self.assertAlmostEqual(s["eval_ms"], 2000.0)
+
+    def test_stats_tolerate_missing_metrics(self):
+        import mysysinfo.llm as llm_mod
+        llm_mod.reset_llm_stats()
+        c = FakeClient(['{"a": 42}'])
+        chat_structured(Demo, "sys", "usr", client=c)
+        self.assertEqual(len(llm_mod.LLM_STATS), 1)
+        self.assertIsNone(llm_mod.LLM_STATS[0]["prompt_toks"])
+
+
+class FakeClientWithResp:
+    def __init__(self, resp):
+        self.resp = resp
+
+    def chat(self, **kwargs):
+        return self.resp

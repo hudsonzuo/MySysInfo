@@ -6,7 +6,7 @@ import time
 from . import config
 from .composer import ComposeResult, compose, compose_out_of_domain
 from .executor import ExecResult, run_all, run
-from .llm import make_client
+from .llm import LLM_STATS, make_client, reset_llm_stats, set_phase
 from .planner import PlanResult, plan, retry_adapt_with_hints
 from .treeindex import TreeIndex
 from .understanding import understand
@@ -182,7 +182,12 @@ class Agent:
         return plan_res, exec_results
 
     def chat(self, question: str, force_collab: bool = False) -> ComposeResult:
+        timing = config.debug_on("timing")
+        reset_llm_stats()
+        t_start = time.monotonic()
+        set_phase("U")
         u_s = understand(question, self.index, client=self.client)
+        t_u = time.monotonic() - t_start
         restated = u_s.restated or question
         if (u_s.domain == "out" or force_collab) and self.collab_client is not None:
             res = self.collab_client.ask_around(question, u_s.expected_kids or None)
@@ -200,6 +205,40 @@ class Agent:
         elif u_s.domain == "out":
             self.last = SimpleNamespace(u=u_s, plan=None, exec=[], collab=None)
             return compose_out_of_domain(question, restated=restated)
+        set_phase("P")
         plan_res, exec_results = self._plan_and_run(question, u_s)
+        t_pe = time.monotonic() - t_start - t_u
         self.last = SimpleNamespace(u=u_s, plan=plan_res, exec=exec_results, collab=None)
-        return compose(question, u_s, plan_res, exec_results, index=self.index, client=self.client)
+        set_phase("C")
+        result = compose(question, u_s, plan_res, exec_results, index=self.index, client=self.client)
+        if timing:
+            self._print_timing(t_u, t_pe, time.monotonic() - t_start - t_u - t_pe,
+                               exec_results, time.monotonic() - t_start)
+        return result
+
+    @staticmethod
+    def _print_timing(t_u: float, t_pe: float, t_c: float,
+                      exec_results: list, total: float) -> None:
+        e_ms = sum(r.duration_ms for r in exec_results)
+
+        def phase_llm_wall(phase):
+            return sum(s["wall_ms"] for s in LLM_STATS if s["phase"] == phase) / 1000
+
+        parts = [f"U={t_u:.1f}s（LLM 墙钟 {phase_llm_wall('U'):.1f} + 非LLM {t_u - phase_llm_wall('U'):.1f}）"]
+        parts.append(f"P/E={t_pe:.1f}s（LLM 墙钟 {phase_llm_wall('P'):.1f}；E 执行 {e_ms / 1000:.1f}s / {len(exec_results)} 条）")
+        parts.append(f"C={t_c:.1f}s（LLM 墙钟 {phase_llm_wall('C'):.1f}）")
+        _dbg(f"耗时分解: {' | '.join(parts)} | 总={total:.1f}s")
+        if LLM_STATS:
+            pt = sum(s["prompt_toks"] or 0 for s in LLM_STATS)
+            et = sum(s["eval_toks"] or 0 for s in LLM_STATS)
+            ems = sum(s["eval_ms"] for s in LLM_STATS)
+            rate = et / (ems / 1000) if ems > 0 and et else 0
+            gap = sum(s["wall_ms"] - s["prompt_ms"] - s["eval_ms"] - s["load_ms"]
+                      for s in LLM_STATS) / 1000
+            _dbg(f"LLM: {len(LLM_STATS)} 次调用，prompt {pt} tok / eval {et} tok，"
+                 f"eval 均速 {rate:.0f} tok/s；墙钟-报告差（队列/HTTP）{gap:.1f}s")
+            for i, s in enumerate(LLM_STATS, 1):
+                _dbg(f"  #{i}[{s['phase']}] {s['model']}:"
+                     f" 墙钟 {s['wall_ms'] / 1000:.1f}s"
+                     f"（载 {s['load_ms'] / 1000:.1f}｜prompt评 {s['prompt_ms'] / 1000:.1f}｜生成 {s['eval_ms'] / 1000:.1f}）"
+                     f" prompt {s['prompt_toks']} tok eval {s['eval_toks']} tok")

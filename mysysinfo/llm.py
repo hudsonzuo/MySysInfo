@@ -1,3 +1,4 @@
+import time
 from typing import Type, TypeVar
 
 import ollama
@@ -10,6 +11,41 @@ T = TypeVar("T", bound=BaseModel)
 
 class LLMError(Exception):
     pass
+
+
+LLM_STATS: list[dict] = []
+PHASE = "-"
+
+
+def reset_llm_stats() -> None:
+    LLM_STATS.clear()
+
+
+def set_phase(phase: str) -> None:
+    """当前管线阶段盖章（U/P/C）——供 timing 报告按阶段归因 LLM 调用。"""
+    global PHASE
+    PHASE = phase
+
+
+def _collect_stats(resp, model: str, wall_ms: float = 0.0) -> None:
+    """采集 ollama 单次调用计量（prompt/eval token 数与耗时）——供 timing 调查。"""
+
+    def g(name):
+        v = getattr(resp, name, None)
+        if v is None and isinstance(resp, dict):
+            v = resp.get(name)
+        return v
+
+    LLM_STATS.append({
+        "phase": PHASE,
+        "model": model,
+        "prompt_toks": g("prompt_eval_count"),
+        "eval_toks": g("eval_count"),
+        "prompt_ms": (g("prompt_eval_duration") or 0) / 1e6,
+        "eval_ms": (g("eval_duration") or 0) / 1e6,
+        "load_ms": (g("load_duration") or 0) / 1e6,
+        "wall_ms": wall_ms,
+    })
 
 
 def make_client(timeout_s: float | None = None) -> ollama.Client:
@@ -59,7 +95,10 @@ def chat_structured(
             )
             if think is not None:
                 kwargs["think"] = think
+            _t_call = time.monotonic()
             resp = client.chat(**kwargs)
+            _wall_ms = (time.monotonic() - _t_call) * 1000
+            _collect_stats(resp, model, _wall_ms)
             content = resp.message.content
             if not content:
                 raise ValueError("empty content")

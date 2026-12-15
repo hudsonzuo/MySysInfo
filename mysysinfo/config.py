@@ -10,7 +10,8 @@ PIPE_EXEC = os.environ.get("MYSYSINFO_PIPE_EXEC", "") == "1"
 
 
 def debug_on(name: str) -> bool:
-    return DEBUG == name
+    """MYSYSINFO_DEBUG 支持单值或逗号分隔多值（如 plan,timing 同开）。"""
+    return name in [x.strip() for x in DEBUG.split(",") if x.strip()]
 
 DATA_DIR = Path.home() / ".local" / "share" / "mysysinfo"
 SESSIONS_DIR = DATA_DIR / "sessions"

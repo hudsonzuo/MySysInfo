@@ -46,3 +46,28 @@ class TestConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDebugOnMultiValue(unittest.TestCase):
+    def _with_debug(self, val, fn):
+        import mysysinfo.config as cfg
+        old = cfg.DEBUG
+        cfg.DEBUG = val
+        try:
+            fn()
+        finally:
+            cfg.DEBUG = old
+
+    def test_single_and_multi(self):
+        import mysysinfo.config as cfg
+        cases = [
+            ("plan", "plan", True), ("plan", "timing", False),
+            ("plan,timing", "plan", True), ("plan,timing", "timing", True),
+            ("plan,timing", "run", False),
+            (" plan , timing ", "timing", True),
+            ("", "plan", False),
+        ]
+        for val, name, want in cases:
+            def fn(v=val, n=name, w=want):
+                self.assertEqual(cfg.debug_on(n), w, f"{v!r}→{n}")
+            self._with_debug(val, fn)

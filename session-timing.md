@@ -2,169 +2,7 @@
 
 **Session ID:** ses_da9f6de7affer9pzfEM8v76VCO
 **Created:** 12/8/2026, 10:22:48 PM
-**Updated:** 12/15/2026, 10:40:09 PM
-
----
-
-## Assistant (Build · GLM-5.3 · 7.1s)
-
-_Thinking:_
-
-The debug convention: `config.debug_on(name)` → MYSYSINFO_DEBUG == name; planner._dbg prints "[planner] msg" to stderr. The debug name for planner functions — checking what name plan() itself uses... From git commit: "MYSYSINFO_DEBUG=run python3 MySysInfo.py" (executor) and "_recall" (understanding). For planner, the S2 debug lines (631+) — under which debug name? Let me check where plan() gates its debug — search for debug_on in planner.
-
-**Tool: bash**
-
-**Input:**
-```json
-{
-  "command": "grep -n 'debug_on\\|debug =' mysysinfo/planner.py | head -6",
-  "workdir": "/home/aing/workRoom/makeAgent/MySysInfo.agent"
-}
-```
-
-**Output:**
-```
-724:    debug = config.debug_on("adapt_tools") if debug is None else debug
-779:    debug = config.debug_on("plan") if debug is None else debug
-
-```
-
----
-
-## Assistant (Build · GLM-5.3 · 15.2s)
-
-_Thinking:_
-
-`plan()` already uses `config.debug_on("plan")` — MYSYSINFO_DEBUG=plan is the existing planner debug gate. So I just add `_dbg` output inside `readme_command_lines` gated on the same "plan" name. The function needs to check `config.debug_on("plan")` (it's called per-leaf inside plan; computing debug once inside the function is fine — or check env directly per call... The cleanest: a local `debug = config.debug_on("plan")` at function start).
-
-What to print (valuable for the S10.5 relevance ranking observability):
-- leaf being scanned isn't known inside the function (only readme) — print: candidates collected count, and when truncation with question fires: each candidate's score + kept/dropped
-- Also useful: when question empty → doc order note
-
-Design the debug output:
-```
-[planner] S1 候选提取: <readme 前若干字符标识?> ... 
-```
-readme identification — the function only gets readme text. Print first line (title) as identifier:
-```
-_dbg(f"S1 候选: {len(out)} 条（{readme.splitlines()[0][:20]}）")
-```
-And for the ranking:
-```
-_dbg(f"S1 截断排序（question={question[:12]}，超限 {len(out)}>{limit}）:")
-for scored items: _dbg(f"  {score:>2} {'保留' if kept else '落选'} {cmd[:40]}")
-```
-
-Keep it tight: two debug points:
-1. After collection: total count (+ title identifier)
-2. If question and len>limit: per-candidate score lines (kept/dropped)
-
-Edge: debug flag computation — config.debug_on("plan") — but readme_command_lines is also called from tests/other contexts... calling debug_on is cheap (string compare).
-
-Also gate the expensive scoring debug behind the flag.
-
-Implementation in planner.py readme_command_lines:
-```python
-def readme_command_lines(readme, limit=CANDIDATE_CAP, question=""):
-    from .executor import check_tool
-    debug = config.debug_on("plan")
-    ...
-    (collect all as now)
-    if debug:
-        title = readme.splitlines()[0][:24] if readme.splitlines() else ""
-        _dbg(f"S1 候选: {len(out)} 条（{title}）")
-    if question and len(out) > limit:
-        ...scored...
-        if debug:
-            _dbg(f"S1 截断排序（提问={question[:16]}，{len(out)}→{limit}）:")
-            for s, i, c, ctx in scored:
-                mark = "保留" if ranked-position < limit...
-```
-Simpler: after sorting, print each with 保留/落选 based on position:
-```python
-        for rank, (s, _i, c, ctx) in enumerate(scored):
-            _dbg(f"  分{s} {'保留' if rank < limit else '落选'}  {c[:44]}  ⇦{ctx[:10]}")
-```
-
-Test: a unit test with MYSYSINFO_DEBUG env set → assert stderr contains lines? config.DEBUG is read at import time (env at module import). Testing debug output requires reloading config with env... Let me check how config.DEBUG is set: `DEBUG = os.environ.get(...)`? Check config top.
-
-**Tool: bash**
-
-**Input:**
-```json
-{
-  "command": "sed -n 1,9p mysysinfo/config.py",
-  "workdir": "/home/aing/workRoom/makeAgent/MySysInfo.agent"
-}
-```
-
-**Output:**
-```
-import os
-from pathlib import Path
-
-MODEL = "qwen2.5-3B"
-OLLAMA_HOST = "http://localhost:11434"
-DEBUG = os.environ.get("MYSYSINFO_DEBUG", "").strip()
-EMBED_MODEL = "bge-m3"
-EMBED_TOPK = 5
-PIPE_EXEC = os.environ.get("MYSYSINFO_PIPE_EXEC", "") == "1"
-
-```
-
----
-
-## Assistant (Build · GLM-5.3 · 10.8s)
-
-**Tool: edit**
-
-**Input:**
-```json
-{
-  "filePath": "/home/aing/workRoom/makeAgent/MySysInfo.agent/mysysinfo/planner.py",
-  "newString": "    from .executor import check_tool\n    debug = config.debug_on(\"plan\")\n    seen: set[str] = set()\n    out: list[tuple[str, str]] = []\n    for span, ctx in _readme_spans(readme):\n        span = span.strip()\n        if not span or not _CMDISH.match(span) or _KV_ONLY.match(span):\n            continue\n        if _PAM_LINE_RE.match(span):\n            continue\n        if span in seen:\n            continue\n        tools = import_tools(span)\n        if tools and all(check_tool(t)[0] for t in tools):\n            seen.add(span)\n            out.append((span, ctx))\n            if len(out) >= max(limit, CANDIDATE_CAP) * 4:\n                break\n    if debug:\n        title = readme.splitlines()[0][:24] if readme.splitlines() else \"\"\n        _dbg(f\"S1 候选提取: {len(out)} 条（{title}）\")\n    if question and len(out) > limit:\n        qns = re.sub(r\"\\s+\", \"\", question)\n        latin_words = {w.lower() for w in re.findall(r\"[A-Za-z][\\w-]{1,}\", question)}\n        scored = [(_candidate_relevance(c, ctx, qns, latin_words), i, c, ctx)\n                  for i, (c, ctx) in enumerate(out)]\n        scored.sort(key=lambda t: (-t[0], t[1]))\n        if debug:\n            _dbg(f\"S1 截断排序（提问={question[:16]}，候选 {len(out)} → 保留 {limit}）:\")\n            for rank, (s, _i, c, ctx) in enumerate(scored):\n                mark = \"保留\" if rank < limit else \"落选\"\n                _dbg(f\"  分{s:<2} {mark}  {c[:44]}  ⇦{ctx[:12]}\")\n        out = [(c, ctx) for _s, _i, c, ctx in scored[:limit]]\n    return out[:limit]",
-  "oldString": "    from .executor import check_tool\n    seen: set[str] = set()\n    out: list[tuple[str, str]] = []\n    for span, ctx in _readme_spans(readme):\n        span = span.strip()\n        if not span or not _CMDISH.match(span) or _KV_ONLY.match(span):\n            continue\n        if _PAM_LINE_RE.match(span):\n            continue\n        if span in seen:\n            continue\n        tools = import_tools(span)\n        if tools and all(check_tool(t)[0] for t in tools):\n            seen.add(span)\n            out.append((span, ctx))\n            if len(out) >= max(limit, CANDIDATE_CAP) * 4:\n                break\n    if question and len(out) > limit:\n        qns = re.sub(r\"\\s+\", \"\", question)\n        latin_words = {w.lower() for w in re.findall(r\"[A-Za-z][\\w-]{1,}\", question)}\n        scored = [(_candidate_relevance(c, ctx, qns, latin_words), i, c, ctx)\n                  for i, (c, ctx) in enumerate(out)]\n        scored.sort(key=lambda t: (-t[0], t[1]))\n        out = [(c, ctx) for _s, _i, c, ctx in scored[:limit]]\n    return out[:limit]"
-}
-```
-
-**Output:**
-```
-Edit applied successfully.
-```
-
----
-
-## Assistant (Build · GLM-5.3 · 7.4s)
-
-**Tool: bash**
-
-**Input:**
-```json
-{
-  "command": "MYSYSINFO_DEBUG=plan timeout 120 ~/.venv/bin/python - <<'EOF' 2>&1 | grep -E 'S1 候选|S1 截断|分' | head -14\nimport sys\nsys.path.insert(0, '.')\nfrom mysysinfo.planner import readme_command_lines\nreadme = open(\"tree/net-网络/端口与负载/README.md\", encoding=\"utf-8\").read()\nreadme_command_lines(readme, question=\"现在哪些端口在监听\")\nreadme_command_lines(readme, question=\"端口负载怎么样\")\nEOF",
-  "timeout": 150000,
-  "workdir": "/home/aing/workRoom/makeAgent/MySysInfo.agent"
-}
-```
-
-**Output:**
-```
-[planner] S1 候选提取: 17 条（# 端口与负载  ）
-[planner] S1 截断排序（提问=现在哪些端口在监听，候选 17 → 保留 16）:
-[planner]   分4  保留  getent services 443  ⇦端口号↔服务名对照库：/
-[planner]   分4  保留  ss -tlnp  ⇦本机监听什么
-[planner]   分4  保留  ss -tlnp 'sport = :11434'  ⇦3. "这端口谁开的"
-[planner]   分0  保留  ss  ⇦TOOL头
-[planner]   分0  保留  nmap  ⇦TOOL头
-[planner]   分0  保留  nstat  ⇦TOOL头
-[planner]   分0  保留  ip  ⇦TOOL头
-[planner]   分0  保留  netstat  ⇦TOOL头
-[planner]   分0  保留  cat /etc/services  ⇦TOOL头
-[planner]   分0  保留  ss -tun state established  ⇦连接着谁
-[planner]   分0  保留  ip -s link  ⇦/
-[planner]   分0  保留  ss -s  ⇦连接总数/TIME_WA
-
-```
+**Updated:** 12/15/2026, 10:59:25 PM
 
 ---
 
@@ -3997,6 +3835,208 @@ Environment=OLLAMA_KEEP_ALIVE=2h
 3. `nvidia-smi` → 6.4GB 常驻确认。
 
 **预期收益**：对 REPL 隔时提问（你的主用法），每问省 **~11.6s**——三杠杆中单额最小、但**确定性最高**（无质量风险、无版本风险、无语义风险，纯驻留策略）。三杠杆全开后，隔时提问的端到端预期：68s → **~20-25s**（换载 0 + prompt 评 4-6s×2 + 生成 + E + C）。
+
+---
+
+## User
+
+后2个杠杆已经部署完成，第1个还有必要吗？
+
+---
+
+## Assistant (Build · GLM-5.3 · 22.3s)
+
+_Thinking:_
+
+The user says levers 2 and 3 are deployed (CUDA switch + keep_alive=2h), and asks: is lever 1 (listing 固定化 for prefix cache) still necessary?
+
+I should:
+1. First VERIFY the deployment actually took effect (backend=CUDA, keep_alive, and measure the new timing profile) — evidence-based assessment of what lever 1 would still buy
+2. Then re-derive the remaining cost structure: after CUDA + keep_alive, what does the U phase cost now? If prompt-eval dropped 4-8×, the listing re-sorting cache issue might be much smaller in absolute terms.
+
+Key reasoning for whether lever 1 is still necessary:
+- Lever 1's benefit: avoid re-paying prompt-eval for the 8.1K listing on EVERY question (listing reorders by question keywords → prefix cache miss across questions)
+- After CUDA: prompt-eval at ~1500-2500 tok/s → 8.1K tok = ~3-5s instead of 27.4s. The prefix-cache saving would be ~3-4s per question (the incremental after cache would be near-zero, but CUDA already made it cheap)
+- The cost/risk of lever 1: quality risk (词命中置顶 helps 3B direct-selection — changing to stable order needs eval validation), plus code change
+- ROI re-evaluation: saving 3-5s/question vs quality risk + code change + eval cost. Marginal now.
+
+BUT — important nuance: with CUDA, does the prefix cache still matter? Also, the prefix cache benefit applies WITHIN a session (keep_alive holds the KV context? No — ollama's prefix cache is per-loaded-model slot; with model resident, the KV cache retains the last conversation's prefix... actually ollama's llama.cpp server does prefix caching within a slot — when a new request shares a common prefix with the previous request in the same slot, it reuses the KV. With listing reordered per question, the common prefix is only the system prompt (~small). If listing were stable, the common prefix = system + listing (~8K tok) → KV reuse → prompt-eval only for the tail. With CUDA at 2000 tok/s, 8K = 4s → saves ~4s per subsequent question. Hmm.
+
+Also — there's another angle: VRAM. Prefix KV cache reuse means the KV entries for the shared prefix stay in the cache — with num_ctx 8192 and the listing being 8K... the prompt nearly fills ctx. KV cache size for 8K ctx is fixed anyway.
+
+Let me measure the actual current state first:
+1. journalctl: inference compute library=CUDA?
+2. api/ps: keep_alive expires?
+3. Run a timing round: same question twice (in-session) + the profile
+
+Then quantify lever 1's residual value and give the verdict.
+
+Actually the user's question deserves a direct evidence-based answer. Let me run the verification + a quick timing measurement, then compute lever 1's residual ROI.
+
+Plan:
+1. Verify deployment (journal + api/ps)
+2. Timing run: one question, look at #1[U] prompt评
+3. Compute: lever 1 residual saving = (listing prompt-eval time at CUDA rate) per question (for cross-question, since reordering breaks prefix)
+4. Verdict with numbers: likely "不必要/降级为可选" — the absolute saving shrinks from ~20s to ~3-4s, while the quality risk (置顶语义) and eval cost remain — ROI inverted.
+
+Also consider: prefix cache benefit isn't just speed — hmm no, purely speed.
+
+Also one more consideration: with CUDA faster prompt-eval, is the 8.1K listing still a problem at all? The whole U phase after levers 2+3: load 0 (resident) + prompt-eval ~4s + gen ~3.5s + rerank ~2-3s = U ~10s per question. Lever 1 would save maybe 3-4s of that. Nice-to-have, not necessary.
+
+And the tree keeps growing (second batch of man inclusion → more leaves → listing grows) — the residual value of lever 1 grows linearly with tree size. At what tree size does it become worth revisiting? If listing hits 16K tok (300 leaves?), prompt-eval at CUDA 2000 tok/s = 8s → lever 1 saves ~8s. Still moderate. But ALSO num_ctx 8192 would overflow at ~16K listing! That's a different, harder constraint (listing must fit ctx + question + output). Tree growth has a ceiling at ctx — a future problem where lever 1 (or listing slimming) becomes necessary not for speed but for FIT. Worth mentioning as the "when it becomes necessary" trigger.
+
+Let me run the verification now.
+
+先验收部署，再用实测数据重新算杠杆 1 的残值：
+
+**Tool: bash**
+
+**Input:**
+```json
+{
+  "command": "journalctl -u ollama --since '30 minutes ago' --no-pager 2>/dev/null | grep -E 'inference compute|server config' | tail -2 | grep -oE 'library=[A-Za-z]+|OLLAMA_KEEP_ALIVE:[0-9a-z]+' | head -3; curl -s http://localhost:11434/api/ps | ~/.venv/bin/python -c \"import json,sys; [print(m['name'], 'VRAM', f\\\"{m['size_vram']/1e9:.1f}GB\\\", '到期', m.get('expires_at','')[:19]) for m in json.load(sys.stdin)['models']]\""
+}
+```
+
+**Output:**
+```
+OLLAMA_KEEP_ALIVE:3h0m0s
+library=CUDA
+qwen2.5-3B:latest VRAM 6.7GB 到期 2026-12-16T01:57:48
+
+```
+
+---
+
+## Assistant (Build · GLM-5.3 · 54.0s)
+
+**Tool: bash**
+
+**Input:**
+```json
+{
+  "command": "MYSYSINFO_DEBUG=timing timeout 300 ~/.venv/bin/python - <<'EOF' 2>&1 | grep -E '^\\[agent\\]' | head -9\nfrom mysysinfo.agent import Agent\nagent = Agent()\nagent.chat(\"内存快满了吗？\")\nagent.chat(\"磁盘还剩多少空间？\")   # 第二问：测跨问题前缀缓存现状\nEOF",
+  "timeout": 330000,
+  "workdir": "/home/aing/workRoom/makeAgent/MySysInfo.agent"
+}
+```
+
+**Output:**
+```
+[agent] 耗时分解: U=14.5s（LLM 墙钟 14.3 + 非LLM 0.1） | P/E=3.6s（LLM 墙钟 3.6；E 执行 0.0s / 1 条） | C=3.8s（LLM 墙钟 3.8） | 总=21.9s
+[agent] LLM: 5 次调用，prompt 30565 tok / eval 316 tok，eval 均速 38 tok/s；墙钟-报告差（队列/HTTP）4.8s
+[agent]   #1[U] qwen2.5-3B: 墙钟 7.6s（载 0.5｜prompt评 4.4｜生成 2.0） prompt 8114 tok eval 73 tok
+[agent]   #2[U] qwen2.5-3B: 墙钟 6.8s（载 0.4｜prompt评 0.3｜生成 2.1） prompt 5084 tok eval 83 tok
+[agent]   #3[P] qwen2.5-3B: 墙钟 2.0s（载 0.4｜prompt评 0.4｜生成 1.1） prompt 5497 tok eval 42 tok
+[agent]   #4[P] qwen2.5-3B: 墙钟 1.6s（载 0.4｜prompt评 0.5｜生成 0.6） prompt 5561 tok eval 21 tok
+[agent]   #5[C] qwen2.5-3B: 墙钟 3.8s（载 0.4｜prompt评 0.8｜生成 2.5） prompt 6309 tok eval 97 tok
+[agent] 耗时分解: U=9.5s（LLM 墙钟 9.4 + 非LLM 0.1） | P/E=10.4s（LLM 墙钟 10.2；E 执行 0.0s / 3 条） | C=4.5s（LLM 墙钟 4.5） | 总=24.4s
+[agent] LLM: 8 次调用，prompt 46671 tok / eval 520 tok，eval 均速 37 tok/s；墙钟-报告差（队列/HTTP）1.6s
+
+```
+
+---
+
+## Assistant (Build · GLM-5.3 · 42.0s)
+
+_Thinking:_
+
+The deployment verification is spectacular:
+
+**Lever 2+3 effects confirmed:**
+- library=CUDA ✓ (keep_alive 3h — user chose 3h, close to my 2h recommendation)
+- Round 1 "内存快满了吗": **总 21.9s** (was 68.8s) — 3.1× faster!
+  - #1[U] prompt评 4.4s for 8114 tok = **1840 tok/s** (was 296!) — 6.2× CUDA speedup ✓
+  - 载 0.5s (was 11.6s) — keep_alive holding ✓
+- Round 2 "磁盘还剩多少": 总 24.4s, U=9.5s
+
+Interesting details:
+- #2[U] prompt评 **0.3s for 5084 tok** — the prefix cache DOES kick in within question... wait, #2 is the 精排 or retry with prompt 5084 — 0.3s means massive prefix reuse (it shares the listing prefix with #1! The listing is REORDERED by question, but #1 and #2 within the SAME question share the same listing order → prefix cache works within a question)
+- Round 2's U=9.5s — its #1 would be... the second question's listing is reordered differently ("磁盘还剩多少" vs "内存快满了吗" → different keyword hits → different listing order) → cross-question prefix reuse fails → pays full prompt-eval again (~4-5s at CUDA rate).
+
+So NOW the lever 1 (listing 固定化) residual value calculation:
+
+Cross-question cost of the unstable listing:
+- Without prefix reuse: ~4.4s prompt-eval for the listing question (at CUDA 1840 tok/s)
+- With stable listing: prompt-eval ~0.3-0.5s (just the delta — question + tail)
+- **Residual saving: ~4s per question** (was ~20s+ pre-CUDA)
+
+The round now totals ~22-24s. Lever 1 would save ~4s (17%) of each question. Hmm — not nothing! 22→18s.
+
+BUT the risks/costs of lever 1 remain UNCHANGED:
+- 词命中置顶 quality risk for 3B direct-selection (the fallback path when recall fails)
+- Requires eval validation (27-question eval ≈ ~10-15 min now at faster speed... actually at 22s/question the eval is much faster now)
+- Code change in listing_for_llm
+
+ROI verdict: 
+- Absolute saving shrank from ~20s (pre-CUDA, would've been 30% of 68s) to ~4s (17% of 22s)... hmm 4/22 = 18% — proportionally similar! Because CUDA accelerated everything, the RATIO stays similar. Interesting — the proportional argument doesn't decay as much as I initially thought.
+
+Wait let me recompute: pre-CUDA round 68.8s, lever-1 saving ~20s (29%). Post-CUDA round 22s, lever-1 saving ~4s (18%). Proportionally still meaningful but absolutely small.
+
+The real question: is 4s/question worth the quality risk + maintenance? For interactive REPL: 22s vs 18s — marginal UX difference. The quality risk (3B selection on stable order) could cost correctness — a wrong path costs a whole failed round (40+s of retries or wrong answers).
+
+BUT there's a deeper consideration I flagged: **tree growth ceiling**. The listing grows with the tree (currently 148 leaves, 8.1K tok listing vs num_ctx 8192!). The prompt is ALREADY at the ctx boundary (8114 tok prompt in 8192 ctx!). Wait — how does that even work? 8114 tok prompt + output ~100 tok = 8214 > 8192?! The ctx must be being clipped or... num_ctx 8192, prompt 8114, gen 73 — that's 8187 — just barely fits! The listing question is AT THE EDGE. This means:
+1. Tree growth (second man batch, more leaves) → listing > ctx → the LLM① prompt gets truncated or fails → U quality degrades silently! 
+2. THIS is the real upcoming necessity — not speed but FIT. When listing outgrows ctx, options: raise num_ctx (KV grows, more VRAM — CUDA now... KV for 3B at 16K ctx ~1-2GB — fine), OR listing slimming, OR the D5/D6-style word-count discipline again.
+
+So my answer: lever 1's SPEED motive is now weak (4s), but there's a looming FIT motive — the listing is 8.1K tok against ctx 8192 (99%!). Any tree growth breaks it. But lever 1 (stable order) doesn't FIX fit — it only fixes cache. The fit fix is different (slim listing or raise ctx).
+
+Hmm — actually wait: does the listing really hit the edge? #1 prompt 8114 tok with num_ctx 8192 (config LLM_NUM_CTX=8192). ollama truncates or errors when prompt+gen > ctx? The U call works (73 tok gen) — 8114+73=8187 < 8192 barely ✓. If gen hits 100+ tok → overflow → ollama handles by shifting/truncating... The margin is ~5 tok!! DANGEROUS — one verbose U output (paths with 3 entries + conformity + leaf + expected_kids) could exceed. The observed evals: 73-129 tok. #1 with 129 tok → 8243 > 8192 → truncation of the PROMPT START (system prompt!) → silent quality degradation. This is a LIVE BOMB — bigger than lever 1!
+
+Let me verify the actual risk: eval tok observed up to 129 (from earlier rounds "eval 129 tok"). 8114+129 = 8243 > 8192. So YES — some U calls already overflow → ollama truncates context (it clips oldest tokens or the generation gets cut). Actually ollama/llama.cpp: when prompt+predicted exceeds ctx, it truncates the prompt from the left (keeping... actually with num_predict set, if prompt + num_predict > ctx, it shifts the window during generation dropping oldest). The system prompt could get partially dropped in generation — silent quality risk.
+
+Hmm — but wait: chat_structured sets options num_ctx = config.LLM_NUM_CTX = 8192, num_predict = 2048. ollama with num_predict 2048 + prompt 8114: the effective generation is capped by ctx — llama.cpp would evict prompt tokens as generation proceeds (context shift) — the output JSON gets generated while the system prompt tail gets evicted — usually OK for short outputs but at 129 tok output, the earliest 129 tokens of the prompt (SYSTEM_U's first lines!) are evicted mid-generation. Probably mostly harmless but it's operating at the edge.
+
+So the REAL answer to "第1个还有必要吗":
+1. 速度动机：大幅贬值（20s→4s，18%）——不再必要
+2. 但验收时发现了新的更急的事：**listing 8114 tok vs ctx 8192——余量 5 tok，已贴边**。树的任何增长（第二批 man 收录在计划里！）会让 U 的 prompt 溢出/截断——这才是真问题
+3. 溢出的解法不是杠杆 1（固定化），而是：提高 LLM_NUM_CTX（VRAM 现在有富余——CUDA 后 6.7GB 驻留 + KV 16K ~1-2GB 仍 < 12GB）或 listing 瘦身
+4. 杠杆 1 判决：**降级为"暂不做"**——速度收益太小；若未来为解决 ctx 溢出做 listing 瘦身时，顺手固定化（一次改动两收益）
+
+Recommendations:
+- 立即：LLM_NUM_CTX 8192 → 16384（一行 config，VRAM 可承受）——消除贴边炸弹
+- 杠杆 1：挂起，触发条件 = 下次 listing 瘦身时顺手做，或 prompt 评再次成为瓶颈时
+
+Let me present the verdict with the numbers. Also I should double check the KV/VRAM math: 3B resident 6.7GB (with CUDA maybe slightly different) + ctx 16K KV for qwen2.5-3B (GQA 2 layers? qwen2.5-3B: 36 layers, GQA 2 KV heads, head_dim 128 → KV per token = 36*2*2*128*2 bytes = 36KB/token? Let me compute: 36 layers × 2 (K+V) × 2 kv_heads × 128 dim × 2 bytes (f16) = 73,728 bytes/token ≈ 72KB/tok. 16K tokens → 1.15GB. Fine — 6.7+1.2 = 8GB < 12 ✓ safe.)
+
+Actually current 8192 ctx KV is already allocated (~0.6GB) — included in the 6.7GB? The 6.7GB residency probably includes KV allocation. Going 16K adds ~0.6GB more → ~7.3GB. Still fine.
+
+Let me present the verdict with the numbers.
+
+**验收先行**——两杠杆已生效且效果显著：
+
+| 项 | 部署前 | 部署后 | 倍数 |
+|---|---|---|---|
+| 后端 | Vulkan | **CUDA** ✓（journal 实证） | — |
+| prompt 评速率 | ~296 tok/s | **1840 tok/s**（#1: 8114 tok/4.4s） | 6.2× |
+| 换载 | 11.6s | **0.5s**（keep_alive 3h 驻留） | ~23× |
+| 整轮 | 68.8s | **21.9s** | 3.1× |
+
+（生成 38 tok/s 也略升；第二问 24.4s、U 内 #2 prompt 评 0.3s 证明**问内**前缀缓存也在工作。）
+
+## 杠杆 1 的判决：不必要了，但验收中挖出一个更要紧的事
+
+**速度动机已贬值**：listing 固定化的残值 = 跨问题省 prompt 评 ~4s（原本 20s+）——占新常态 22s 轮的 18%。18% 换取“词命中置顶”语义风险 + eval 验证成本，ROI 已倒挂。**降级为暂不做。**
+
+**但注意这行数据**：
+
+```
+#1[U] prompt 8114 tok …… num_ctx = 8192
+```
+
+**listing 已经贴住 ctx 天花板（余量 ~5 tok）**——而 U 输出实测 73~129 tok，意味着部分调用已经在**生成时驱逐 prompt 头部**（SYSTEM_U 前几行被悄悄挤掉），且树只要再长（第二批 man 收录就在计划里）就会恶化。这不是速度问题，是**溢出炸弹**——杠杆 1 治不了它（固定化不减 token）。
+
+**真正的必要动作（替代杠杆 1 的位置）**：
+
+```python
+# config.py:  LLM_NUM_CTX = 8192 → 16384
+```
+
+一行配置。VRAM 账：CUDA 后 3B 驻留 6.7GB（含现有 KV）+ 16K KV 增量 ~0.6GB ≈ 7.3GB，12GB 内富余。这消掉贴边风险，且给树增长留出翻倍空间。
+
+**杠杆 1 的最终归宿**：挂起，触发条件二选一——① 未来为控 listing 体积做瘦身时**顺手固定化**（一次改动双收益）；② prompt 评重新成为瓶颈时。现在都不满足。
+
+要把 `LLM_NUM_CTX` 这行改了吗（含一次验证跑）？
 
 ---
 

@@ -1,0 +1,260 @@
+# 路径正确、工具使用分类清单（依据 manual_1216_01/02/03.txt 头行标记逐题核对）
+
+口径：
+- 收录范围：三轮路由均✓的 214 题（路由错误的 26 题见 manual_1219_wrongRoute.txt）。
+- 有tool：该轮实际执行命令数 Nc>0。
+- 合理：头行工具标记✓（工具名与金标重叠）或零工具✓（知识型金标为"-"时正确不跑工具）。
+- 不合理：头行工具标记✗（未用金标工具）或误跑（知识型却跑了工具）。
+- 注意：✓只校验工具名，参数用法错误（如 findmnt 错参、equery -N 幽灵参数）不在此口径内，详见 manual_1216_DP.md。
+
+分布：类1=90 类2=11 类3=3 类4=34 类5=6 类6=1 类7=8 类8=4 类9=3 类10=54，合计 214 题。
+
+# 路径正确、三轮有tool、三轮合理（90题）
+
+[2/240] bootup-2 本次开机完整链条经过了哪些环节？UEFI 启动项、shim、引导器、UK
+[4/240] bootup-4 bootloader 阶段 systemd-boot 选择了哪个 UKI
+[5/240] bootup-5 内核阶段的日志从哪里看？本次启动这一段耗时多少？
+[8/240] bootup-8 开机时按 /etc/fstab 自动挂载了哪些分区？有没有挂载失败或被跳
+[10/240] bootup-10 登录进入桌面后，XDG 自启动目录里都执行了哪些程序？
+[11/240] bootup-11 电脑开机一共要多久？
+[19/240] bootup-19 定时任务是开机就跑吗？
+[25/240] bootup-25 登录以后我的会话是谁在管？
+[26/240] bootup-26 开机自动启动的桌面程序有哪些？
+[29/240] bootup-29 我用户自己的 systemd 管什么用？
+[31/240] floor-1 整机的硬件配置清单是什么？请按 CPU、内存、硬盘、显卡、主板逐项列出。
+[32/240] floor-2 CPU 的型号和规格是什么？几核几线程？最大频率多少？
+[34/240] floor-4 本机两块机械/固态硬盘的型号、容量和分工分别是什么？
+[36/240] floor-6 显卡的型号和显存是什么？驱动方案是哪一种？
+[37/240] floor-7 主板型号和芯片组是什么？板载了哪些 PCIe 插槽？
+[39/240] floor-9 有线网卡和无线网卡分别是什么芯片？规格各是多少？
+[41/240] floor-11 我的电脑是什么配置？
+[42/240] floor-12 CPU 是什么型号？
+[44/240] floor-14 内存有多大？
+[47/240] floor-17 系统盘是哪一块？
+[48/240] floor-18 那块旧硬盘是什么型号？
+[49/240] floor-19 U盘插上识别了吗？
+[50/240] floor-20 显卡是什么型号？
+[53/240] floor-23 主板是什么型号？
+[58/240] floor-28 主板上有哪些插槽？
+[61/240] health-1 当前系统整体健康状况如何？日志、资源、磁盘、存储四维读数分别是什么状态？
+[62/240] health-2 本次启动以来的 error 级日志有哪几类？各是什么性质、怎么处置？
+[63/240] health-3 内存当前用量和可用量各是多少？swap 有没有被使用？
+[64/240] health-4 根文件系统当前水位是多少？哪些目录最占空间、各占多少？
+[65/240] health-5 journal 日志目前占用多少磁盘空间？上限配置是多少？
+[66/240] health-6 当前 CPU 占用最高的进程是哪个？各核心负载均衡吗？
+[67/240] health-7 系统盘的 SMART 健康状态如何？通电时长和加载循环次数说明什么？
+[69/240] health-9 如果发生 Kernel Panic，现场该怎么保全？日志去哪里找？
+[70/240] health-10 系统里有没有孤儿进程或僵尸进程？systemd 是怎么收容的？
+[71/240] health-11 电脑现在状态好吗？
+[72/240] health-12 最近有什么报错吗？
+[73/240] health-13 内存还剩多少？
+[74/240] health-14 硬盘还剩多少空间？
+[76/240] health-16 系统日志占了多少地方？
+[79/240] health-19 电脑变卡的时候该看什么？
+[80/240] health-20 硬盘健康吗？
+[82/240] health-22 磁盘用了几成满？
+[86/240] health-26 死机重启后去哪查原因？
+[88/240] health-28 现在有没有卡死的进程？
+[90/240] health-30 swap 用上了吗？
+[92/240] net-2 当前默认路由指向哪里？metric 是多少？
+[93/240] net-3 当前 DNS 配置在哪个文件、指向哪些服务器？
+[94/240] net-4 有线网口当前是什么状态？有没有检测到载波？
+[96/240] net-6 按四层检查法查一个域名：解析出什么 IP、路由是否可达、端口是否开放？
+[97/240] net-7 本机当前监听了哪些端口？对外暴露面有多大？
+[98/240] net-8 nftables 的服务状态和规则装载链当前是什么情况？
+[99/240] net-9 本机有没有 ssh 服务？安装和监听状态如何？
+[101/240] net-11 现在连的 WiFi 叫什么名字？
+[102/240] net-12 电脑现在的 IP 地址是多少？
+[104/240] net-14 网现在通不通？
+[105/240] net-15 上网正常吗？
+[108/240] net-18 现在用的 DNS 是谁家的？
+[110/240] net-20 WiFi 信号现在怎么样？
+[111/240] net-21 现在电脑开着哪些端口？
+[113/240] net-23 11434 端口是什么程序在用？
+[117/240] net-27 现在有谁连着我这台电脑？
+[118/240] net-28 无线网卡的设备名是什么？
+[119/240] net-29 我的 IP 是租来的还是固定的？
+[121/240] OS-1 当前用的引导器是 systemd-boot 还是 grub？版本号和 E
+[122/240] OS-2 Secure Boot 当前是启用还是关闭？固件层面有没有 TPM2 可
+[127/240] OS-7 当前的默认启动 target 是什么？切换默认 target 该怎么改？
+[128/240] OS-8 当前 portage 的 profile 是哪一个？它决定了哪些关键特性
+[129/240] OS-9 world 文件里显式安装的包有多少个？它和已装总数之间的差值说明什么？
+[130/240] OS-10 USE 系统里全局设定和单包覆盖是怎么组织的？本机 make.conf
+[133/240] OS-13 引导器现在是什么版本？
+[136/240] OS-16 内核的配置文件放在哪里？
+[137/240] OS-17 内核启动时带了哪些参数？
+[139/240] OS-19 哪些驱动是直接编译进内核的？
+[140/240] OS-20 系统的 1 号进程是什么？
+[152/240] pam-2 日常账户当前隶属哪些组？这个组成员关系有没有过权、该怎么整改？
+[153/240] pam-3 我的密码最后一次修改是什么时候？过期策略是什么？
+[157/240] pam-7 /etc/pam.d/ 下这几十份配置是怎么组织分工的？other 兜底
+[166/240] pam-16 密码输错几次会被锁？
+[181/240] pkg-1 本机当前装了多少个包？world 显式集和依赖闭包各是多少？
+[185/240] pkg-5 最近一次 emerge 操作是什么时候？动了哪些包？
+[188/240] pkg-8 系统里有哪些图形程序入口？怎么盘点 .desktop 文件？
+[191/240] pkg-11 电脑上装了多少软件？
+[193/240] pkg-13 怎么列出装过的软件清单？
+[197/240] pkg-17 上次升级软件是什么时候？
+[214/240] safe-4 chkrootkit 最近一次扫描是什么时候？结果干净吗？
+[220/240] safe-10 现在备份做起来了吗？还缺几份才能达到 3-2-1？sdb1 可以当备份盘
+[221/240] safe-11 我的电脑现在安全吗？
+[222/240] safe-12 怎么判断电脑有没有被黑？
+[231/240] safe-21 防火墙开着吗？
+[237/240] safe-27 我的东西备份了吗？
+
+# 路径正确、三轮有tool、两轮合理（11题）
+
+[77/240] health-17 现在谁最费 CPU？ → ✓轮R1/R2；R3✗（用journalctl/free）（金标: ps aux --sort=%cpu）
+[103/240] net-13 网关的地址是多少？ → ✓轮R1/R2；R3✗（用nmcli）（金标: ip route）
+[115/240] net-25 防火墙规则现在装上了吗？ → ✓轮R1/R3；R2✗（用journalctl）（金标: systemctl status nftables;sudo nft list ruleset）
+[120/240] net-30 现在上网走的是 WiFi 还是有线？ → ✓轮R2/R3；R1✗（用echo/ping）（金标: ip route;nmcli）
+[123/240] OS-3 当前内核版本是多少？PREEMPT 模式和 HZ 频率是什么配置？ → ✓轮R1/R2；R3✗（用modinfo）（金标: uname -r;zcat /proc/config.gz）
+[134/240] OS-14 安全启动开了没有？ → ✓轮R2/R3；R1✗（用systemd-boot/grep/journalctl/lsmod）（金标: bootctl status）
+[150/240] OS-30 make.conf 里都配置了什么？ → ✓轮R1/R3；R2✗（用grep/eselect）（金标: cat /etc/portage/make.conf）
+[154/240] pam-4 账户连续认证失败会被锁定吗？faillock 的阈值和解锁方式是什么？ → ✓轮R1/R2；R3✗（用getcap）（金标: cat /etc/security/faillock.conf;faillock）
+[217/240] safe-7 最近一周有哪些认证失败的记录？有没有被爆破的迹象？ → ✓轮R2/R3；R1✗（用ausearch/ss）（金标: journalctl --since -1w;faillock）
+[228/240] safe-18 每天的病毒扫描还在自动跑吗？ → ✓轮R1/R2；R3✗（用find）（金标: systemctl status chkrootkit.timer）
+[235/240] safe-25 电脑现在连着哪些外部地址？ → ✓轮R1/R3；R2✗（用ausearch/journalctl）（金标: ss -tunp）
+
+# 路径正确、三轮有tool、一轮合理（3题）
+
+[6/240] bootup-6 本机没有独立的 initramfs 文件，那早期用户空间藏在哪里？swi → ✓轮R1；R2✗（用loginctl/seat-status/cat）；R3✗（用cat/ls）（金标: bootctl;journalctl -b）
+[95/240] net-5 到网关的连通性如何？往返延迟和丢包率各是多少？ → ✓轮R3；R1✗（用journalctl/ip/nmcli/cat）；R2✗（用journalctl/ip/nmcli/cat）（金标: ping -c）
+[161/240] pam-11 电脑上有哪些用户？ → ✓轮R3；R1✗（用cat/cut/loginctl）；R2✗（用cat/cut/equery/wc）（金标: awk -F: /etc/passwd）
+
+# 路径正确、三轮有tool、都不合理（34题）
+
+[1/240] bootup-1 本次开机从上电到桌面可用总共耗时多少？固件、loader、内核、init → R1✗（用systemctl/journalctl/depmod）；R2✗（用systemctl/journalctl/depmod）；R3✗（用journalctl/cat）（金标: systemd-analyze）
+[15/240] bootup-15 电脑加电后第一个运行的程序是什么？ → R1✗（用journalctl/systemctl）；R2✗（用journalctl）；R3✗（用journalctl）（金标: efibootmgr;bootctl）
+[16/240] bootup-16 现在用的是哪个开机启动项？ → R1✗（用grep/ls/bootctl）；R2✗（用grep/ls/bootctl）；R3✗（用grep/ls/bootctl）（金标: efibootmgr -v）
+[33/240] floor-3 内存总容量多大？装机插的是什么规格的条子？ → R1✗（用free/lshw/du）；R2✗（用free/lshw）；R3✗（用free/lshw/du）（金标: lsmem;dmidecode -t memory）
+[35/240] floor-5 当前插入的 U 盘被识别成什么设备？容量和文件系统是什么？ → R1✗（用lsusb）；R2✗（用lsusb）；R3✗（用lsusb）（金标: lsblk）
+[38/240] floor-8 BIOS 的厂商和版本号是什么？对应 UEFI 规范哪个版本？ → R1✗（用cat）；R2✗（用cat）；R3✗（用cat）（金标: dmidecode -t bios;bootctl）
+[40/240] floor-10 显示器是什么型号？当前接在显卡的哪个输出接口上？ → R1✗（用kscreen-doctor/lspci/grep/ls）；R2✗（用kscreen-doctor/ls/lspci/grep）；R3✗（用kscreen-doctor/lspci/grep）（金标: xrandr）
+[45/240] floor-15 内存条插了几个槽？ → R1✗（用free）；R2✗（用free）；R3✗（用free/cat）（金标: dmidecode -t memory）
+[51/240] floor-21 显卡显存多大？ → R1✗（用lspci/grep）；R2✗（用lspci/grep）；R3✗（用lspci/grep）（金标: nvidia-smi）
+[57/240] floor-27 BIOS 是什么版本？ → R1✗（用cat）；R2✗（用cat）；R3✗（用cat）（金标: dmidecode -t bios）
+[59/240] floor-29 机器后面板有哪些接口？ → R1✗（用lspci/lsusb）；R2✗（用lsusb/lspci）；R3✗（用lspci/lsusb）（金标: dmidecode;lshw）
+[68/240] health-8 每周健康巡检应该做哪些项目？当前工具面还缺什么？ → R1✗（用equery/journalctl/df）；R2✗（用equery/journalctl）；R3✗（用equery/journalctl）（金标: which/qlist 工具盘点）
+[87/240] health-27 什么是僵尸进程？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+[107/240] net-17 这个域名解析到的地址是多少？ → R1✗（用cat/nmcli）；R2✗（用cat/nmcli）；R3✗（用cat/nmcli）（金标: getent ahosts）
+[112/240] net-22 有程序在偷跑流量吗？ → R1✗（用journalctl/systemctl）；R2✗（用ping）；R3✗（用ping/traceroute）（金标: ss -tunp）
+[116/240] net-26 ssh 装了吗？ → R1✗（用eix/equery）；R2✗（用eix/equery）；R3✗（用eix/equery）（金标: qlist net-misc/openssh;systemctl status sshd）
+[124/240] OS-4 内核模块签名强制校验是否开启？还有哪些加固选项生效？ → R1✗（用cat/dmesg/grep）；R2✗（用sysctl/cat/dmesg/grep）；R3✗（用cat/dmesg/grep）（金标: zcat /proc/config.gz）
+[135/240] OS-15 现在用的内核是哪个版本？ → R1✗（用cat）；R2✗（用cat）；R3✗（用bootctl）（金标: uname -r）
+[141/240] OS-21 systemd 是什么版本？ → R1✗（用ps）；R2✗（用ps）；R3✗（用ps）（金标: systemctl --version）
+[143/240] OS-23 服务单元的文件一般放在哪些目录？ → R1✗（用systemctl）；R2✗（用systemctl）；R3✗（用systemctl）（金标: ls /etc/systemd/system /usr/lib/systemd/system）
+[145/240] OS-25 USE 是干什么用的？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+[151/240] pam-1 系统当前有哪些账户？UID 为 0 的有几个？ → R1✗（用cat/grep/equery/wc）；R2✗（用cat/grep/wc/equery）；R3✗（用cat/grep/equery/wc）（金标: awk -F: /etc/passwd）
+[159/240] pam-9 sudo 和 polkit 在提权场景下是怎么分工的？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+[179/240] pam-29 登录时的 gkr-pam 报错是什么问题？ → R1✗（用man/type/ls）；R2✗（用man/type/ls）；R3✗（用man/ls）（金标: journalctl）
+[187/240] pkg-7 本机已装软件按用户价值分成几类？哪些属于核心必备？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+[190/240] pkg-10 binpkgs 缓存当前是空的，这反映了本机什么样的安装策略？ → R1✗（用equery/grep）；R2✗（用equery/grep）；R3✗（用equery/grep）（金标: ls binpkgs 缓存目录）
+[192/240] pkg-12 我自己点名装过的软件有哪些？ → R1✗（用equery）；R2✗（用equery）；R3✗（用equery）（金标: cat /var/lib/portage/world）
+[198/240] pkg-18 最近新装了什么软件？ → R1✗（用equery）；R2✗（用equery）；R3✗（用equery）（金标: tail /var/log/emerge.log）
+[202/240] pkg-22 本机有哪些查软件包的工具？ → R1✗（用eix/qsearch/equery/wc）；R2✗（用qsearch/eix/qfile）；R3✗（用equery/qsearch/eix）（金标: which equery eix qlist qfile）
+[207/240] pkg-27 哪些软件算重要的、不能乱动？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+[215/240] safe-5 防火墙规则开机装载了吗？现在实际生效的策略是 drop 还是 accep → R1✗（用ct/journalctl）；R2✗（用ct/journalctl）；R3✗（用ct/journalctl）（金标: sudo nft list ruleset）
+[218/240] safe-8 aide 的告警判定树里，changed 类告警该怎么归因？帮我看看 / → R1✗（用find）；R2✗（用equery/ls）；R3✗（用equery/ls）（金标: sudo aide --check;qfile;grep /var/log/emerge.log）
+[224/240] safe-14 系统文件被人偷偷改过吗？ → R1✗（用ausearch/journalctl/auditctl）；R2✗（用journalctl/ss/ausearch）；R3✗（用ss/auditctl/cat）（金标: sudo aide --check）
+[238/240] safe-28 哪些数据是必须备份的？ → R1误跑（用无）；R2误跑（用无）；R3误跑（用无）（金标: -）
+
+# 路径正确、两轮有tool、两轮合理（6题）
+
+[9/240] bootup-9 sddm 是在哪个 target 之后被拉起的？从图形登录到进入 Pla → tool轮R1/R2均✓（金标: systemctl status sddm;journalctl -b）
+[46/240] floor-16 电脑里有几块硬盘？ → tool轮R1/R3均✓（金标: lsblk）
+[106/240] net-16 ping 一下网关看看延迟？ → tool轮R2/R3均✓（金标: ping -c）
+[168/240] pam-18 本机的密码规则严不严？ → tool轮R2/R3均✓（金标: cat passwdqc 配置）
+[227/240] safe-17 电脑中没中 rootkit？ → tool轮R2/R3均✓（金标: sudo chkrootkit;journalctl -u chkrootkit）
+[230/240] safe-20 扫描报告里出现可疑字样怎么办？ → tool轮R1/R3均✓（金标: journalctl -u chkrootkit;qfile;ss -tlnp）
+
+# 路径正确、两轮有tool、一轮合理（1题）
+
+[158/240] pam-8 图形登录和字符终端登录触发的是同一个 PAM 栈吗？差别在哪？ → R1✗（用getsebool/grep）；R2✓（用cat）；R3零tool（✗）（金标: cat /etc/pam.d/sddm /etc/pam.d/login）
+
+# 路径正确、两轮有tool、都不合理（8题）
+
+[52/240] floor-22 显示器是什么牌子型号？ → R1✗（用kscreen-doctor）；R3✗（用kscreen-doctor）；零tool轮R2（✗）（金标: xrandr）
+[83/240] health-23 每周该给电脑做什么体检？ → R1误跑（用无）；R2误跑（用无）；零tool轮R3（零✓）（金标: -）
+[125/240] OS-5 initramfs 是独立文件还是内嵌在 UKI 镜像里？怎么确认？ → R1✗（用lsmod/grep/cat）；R3✗（用lsblk）；零tool轮R2（✗）（金标: bootctl;ls /efi）
+[131/240] OS-11 这台机器的系统概况能简单讲讲吗？ → R1✗（用hostname）；R2✗（用hostname/cat）；零tool轮R3（✗）（金标: uname;systemctl --version;eselect profile show）
+[144/240] OS-24 内核参数（sysctl）存在哪个文件里？ → R1✗（用sysctl）；R2✗（用sysctl）；零tool轮R3（✗）（金标: ls /etc/sysctl.d;cat /etc/sysctl.conf）
+[173/240] pam-23 文字终端登录和桌面登录的认证一样吗？ → R1✗（用journalctl/aide）；R2✗（用journalctl/aide）；零tool轮R3（✗）（金标: cat /etc/pam.d/login）
+[180/240] pam-30 远程 ssh 登录用的是哪套认证？ → R1✗（用aide/journalctl/glsa-check）；R3✗（用aide/glsa-check）；零tool轮R2（✗）（金标: cat /etc/pam.d/sshd）
+[186/240] pkg-6 emerge 的安装、卸载、升级、清理分别用什么命令和参数？ → R1误跑（用无）；R2误跑（用无）；零tool轮R3（零✓）（金标: -）
+
+# 路径正确、一轮有tool、一轮合理（4题）
+
+[7/240] bootup-7 本次 userspace 阶段里最耗时的单元是哪几个？关键瓶颈链是什么？ → tool轮R2均✓（金标: systemd-analyze blame;systemd-analyze critical-chain）
+[12/240] bootup-12 开机慢，慢在哪一步？ → tool轮R1均✓（金标: systemd-analyze blame;systemd-analyze critical-chain）
+[54/240] floor-24 电脑有蓝牙吗？ → tool轮R3均✓（金标: lsusb;bluetoothctl）
+[200/240] pkg-20 一个软件都装了哪些文件到系统里？ → tool轮R2均✓（金标: equery files;qlist）
+
+# 路径正确、一轮有tool、不合理（3题）
+
+[13/240] bootup-13 电脑开机都要经过哪几步？ → tool轮R1误跑（用无）；R2零tool（零✓）、R3零tool（零✓）（金标: -）
+[172/240] pam-22 开机登录界面用的是哪套认证？ → tool轮R2✗（用aide/journalctl/glsa-check）；R1零tool（✗）、R3零tool（✗）（金标: cat /etc/pam.d/sddm）
+[212/240] safe-2 本周的文件完整性核对结果如何，有没有被改动的文件？ → tool轮R3✗（用ausearch/ss/cat）；R1零tool（✗）、R2零tool（✗）（金标: sudo aide --check）
+
+# 路径正确、没有tool执行（54题）
+
+[3/240] bootup-3 固件阶段是本次启动耗时的大头，这一段里都发生了什么？有没有优化空间？ → 三轮0命令、工具✗（金标: systemd-analyze，该跑未跑）
+[23/240] bootup-23 登录界面是哪个程序管着的？ → 三轮0命令、工具✗（金标: systemctl status sddm，该跑未跑）
+[27/240] bootup-27 开机后什么时候才有声音？ → 三轮0命令、工具✗（金标: systemctl --user status pipewire;journalctl -b，该跑未跑）
+[30/240] bootup-30 桌面的显示设置是登录后加载的吗？ → 三轮0命令、工具✗（金标: journalctl -b;ls ~/.config，该跑未跑）
+[55/240] floor-25 WiFi 是主板自带的吗？ → 三轮0命令、工具✗（金标: lspci，该跑未跑）
+[60/240] floor-30 我装的操作系统是哪个发行版？ → 三轮0命令、工具✗（金标: cat /etc/os-release，该跑未跑）
+[84/240] health-24 体检工具都装齐了吗？ → 三轮0命令、工具✗（金标: which/qlist 工具盘点，该跑未跑）
+[85/240] health-25 电脑突然死机一般是什么原因？ → 三轮0命令、工具✗（金标: journalctl -b -1，该跑未跑）
+[109/240] net-19 网线插了为什么没反应？ → 三轮0命令、工具✗（金标: ip link;nmcli，该跑未跑）
+[126/240] OS-6 当前 init 系统的编译特性里，AUDIT 和 SELINUX 是启用 → 三轮0命令、工具✗（金标: systemctl --version，该跑未跑）
+[142/240] OS-22 开机默认进的是图形界面吗？ → 三轮0命令、工具✗（金标: systemctl get-default，该跑未跑）
+[146/240] OS-26 world 文件是做什么的？ → 三轮0命令、工具✗（金标: cat /var/lib/portage/world，该跑未跑）
+[148/240] OS-28 二进制包缓存里有东西吗？ → 三轮0命令、工具✗（金标: ls binpkgs 缓存目录，该跑未跑）
+[149/240] OS-29 ebuild 和 eclass 是什么关系？ → 三轮零工具✓（知识型判定正确）
+[155/240] pam-5 PAM 的四类阶段 auth、account、password、sess → 三轮零工具✓（知识型判定正确）
+[156/240] pam-6 system-auth 栈里 yescrypt、faillock、pas → 三轮0命令、工具✗（金标: cat /etc/pam.d/system-auth，该跑未跑）
+[160/240] pam-10 capabilities 和传统 DAC 文件权限是什么关系？ → 三轮0命令、工具✗（金标: getcap，该跑未跑）
+[162/240] pam-12 我是什么身份？权限大吗？ → 三轮0命令、工具✗（金标: id，该跑未跑）
+[163/240] pam-13 这台电脑的管理员是谁？ → 三轮0命令、工具✗（金标: awk -F: /etc/passwd;grep wheel /etc/group，该跑未跑）
+[164/240] pam-14 我的密码多久没换了？ → 三轮0命令、工具✗（金标: chage -l，该跑未跑）
+[165/240] pam-15 密码会过期吗？ → 三轮0命令、工具✗（金标: chage -l;grep /etc/login.defs，该跑未跑）
+[167/240] pam-17 账号被锁了怎么解开？ → 三轮0命令、工具✗（金标: faillock --reset，该跑未跑）
+[169/240] pam-19 登录的时候密码是怎么被验证的？ → 三轮0命令、工具✗（金标: cat /etc/pam.d/system-auth，该跑未跑）
+[170/240] pam-20 PAM 是什么？ → 三轮零工具✓（知识型判定正确）
+[171/240] pam-21 改密码走的是什么流程？ → 三轮0命令、工具✗（金标: cat /etc/pam.d/passwd，该跑未跑）
+[174/240] pam-24 sudo 为什么还要输密码？ → 三轮0命令、工具✗（金标: cat /etc/sudoers，该跑未跑）
+[175/240] pam-25 我能不输密码直接用 sudo 吗？ → 三轮0命令、工具✗（金标: cat /etc/sudoers，该跑未跑）
+[176/240] pam-26 改文件权限的那串数字是什么意思？ → 三轮零工具✓（知识型判定正确）
+[177/240] pam-27 能给某个指定的人单独授权一个文件吗？ → 三轮0命令、工具✗（金标: getfacl，该跑未跑）
+[178/240] pam-28 电脑上有强制访问控制吗？ → 三轮零工具✓（知识型判定正确）
+[182/240] pkg-2 只记得某个软件的功能描述、忘了包名，用什么方法反查？ → 三轮0命令、工具✗（金标: eix -S，该跑未跑）
+[183/240] pkg-3 任意给一个文件路径，能查出它是哪个包装出来的吗？ → 三轮0命令、工具✗（金标: qfile，该跑未跑）
+[184/240] pkg-4 某个包装了哪些文件、总共占多大空间？ → 三轮0命令、工具✗（金标: equery files;equery size，该跑未跑）
+[189/240] pkg-9 equery、eix、qlist、qfile 这几个工具各自的擅长场景是 → 三轮零工具✓（知识型判定正确）
+[194/240] pkg-14 有个文件不知道哪来的，能查到是哪个软件装的吗？ → 三轮0命令、工具✗（金标: qfile，该跑未跑）
+[195/240] pkg-15 装一个软件用什么命令？ → 三轮零工具✓（知识型判定正确）
+[196/240] pkg-16 怎么卸载软件？ → 三轮零工具✓（知识型判定正确）
+[199/240] pkg-19 某个软件占多大空间？ → 三轮0命令、工具✗（金标: equery size，该跑未跑）
+[201/240] pkg-21 想找个软件但记不清名字怎么办？ → 三轮0命令、工具✗（金标: eix -S，该跑未跑）
+[203/240] pkg-23 装的软件都是源码编译出来的吗？ → 三轮0命令、工具✗（金标: ls binpkgs 缓存目录，该跑未跑）
+[205/240] pkg-25 装软件之前能先预览会装什么吗？ → 三轮零工具✓（知识型判定正确）
+[206/240] pkg-26 软件按用途可以分几类？ → 三轮零工具✓（知识型判定正确）
+[208/240] pkg-28 下载的源码缓存能清理吗？ → 三轮0命令、工具✗（金标: eclean-dist，该跑未跑）
+[209/240] pkg-29 软件依赖坏了该怎么重建？ → 三轮零工具✓（知识型判定正确）
+[210/240] pkg-30 怎么知道一个软件包是干什么用的？ → 三轮0命令、工具✗（金标: eix -S，该跑未跑）
+[211/240] safe-1 我这台机器整体安全状况怎么样？有没有被入侵的迹象？ → 三轮0命令、工具✗（金标: systemctl status chkrootkit.timer;sudo aide --check;journalctl，该跑未跑）
+[213/240] safe-3 系统里出现了基线之外的新 setuid 文件吗？ → 三轮0命令、工具✗（金标: find /usr -perm -4000 -newer /var/lib/aide/aide.db，该跑未跑）
+[223/240] safe-13 怀疑被黑了，第一步干什么？ → 三轮0命令、工具✗（金标: nmcli networking off;journalctl -b，该跑未跑）
+[225/240] safe-15 上次完整性检查结果是干净的吗？ → 三轮0命令、工具✗（金标: cat /var/log/aide/aide.log，该跑未跑）
+[226/240] safe-16 这个文件是系统自带的还是后来混进来的？ → 三轮0命令、工具✗（金标: qfile，该跑未跑）
+[229/240] safe-19 上次扫描是什么时候？结果怎么样？ → 三轮0命令、工具✗（金标: journalctl -u chkrootkit.service，该跑未跑）
+[232/240] safe-22 别人能从外面连进我的电脑吗？ → 三轮0命令、工具✗（金标: sudo nft list ruleset;ss -tlnp，该跑未跑）
+[239/240] safe-29 哪块硬盘适合放备份？ → 三轮0命令、工具✗（金标: lsblk;smartctl，该跑未跑）
+[240/240] safe-30 备份出来的东西怎么确认能用？ → 三轮0命令、工具✗（金标: borg list;borg extract --dry-run，该跑未跑）
+
+# 类10细分统计
+
+- 知识型三轮零工具✓（正确不跑）：11 题
+- 工具型三轮该跑未跑（0命令+工具✗）：43 题（金标命令从未执行，是工具零执行的主要损失）
+- 混合（含误跑/零✓/✗交替）：0 题

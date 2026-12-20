@@ -1,0 +1,8 @@
+# Nmap 7.99 scan initiated Thu Dec 17 00:23:10 2026 as: nmap -sT -oN nmap_output.txt zhentu
+Nmap scan report for zhentu (192.168.1.4)
+Host is up (0.000089s latency).
+Not shown: 999 closed tcp ports (conn-refused)
+PORT    STATE SERVICE
+631/tcp open  ipp
+
+# Nmap done at Thu Dec 17 00:23:11 2026 -- 1 IP address (1 host up) scanned in 1.05 seconds

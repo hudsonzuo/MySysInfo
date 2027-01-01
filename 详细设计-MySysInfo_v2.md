@@ -2,7 +2,7 @@
 
 - 版本：v2.1-draft2（自洽版：§1~13 不依赖旧设计文档，机制全部就地定义）
 - 日期：2026-12-20
-- 状态：**第 4 轮评审修订完成（2027-01-01）**——V2-8/9/10 管理员已确认；覆盖校验范例对齐校验规则（子问题复用成分关键词）；§3.4/§3.5 口径统一；丢失成分入 C 聚合包；终审通过后启动重构，重构时现有代码与本设计冲突的部分按 §14 对照处置
+- 状态：**第 4 轮评审修订完成（2027-01-01）**——V2-8/9/10 管理员已确认；覆盖校验范例对齐校验规则（子问题复用成分关键词）；§3.4/§3.5 口径统一；丢失成分入 C 聚合包；适用范围定为第 2 档 systemd 发行版家族（§1.3/§9.6/§13.2-G）；终审通过后启动重构，重构时现有代码与本设计冲突的部分按 §14 对照处置
 - 实证基础：manual_1216_01/02/03 + manual_1219 共 960 问实测、manual_1216_DP.md 逐问点评、manual_1219_wrongRoute.txt（26 题路由错）、manual_1219_wrongTool.txt（工具分类）
 - 本文档自带术语表：**U/P/E/C**＝理解/规划/执行/组织四阶段；**S1/S2**＝规划的选命令/适配两步；**契约**＝命令的 Tool 段列表结构（禁 &&、分号、重定向到文件、后台、命令替换、$变量）；**对账钩子**＝答案与实测输出的机械后验检查；**策展**＝树节点对命令的收录质量分级；**二相性**＝问题在"调查型(0)～知识型(10)"轴上的位置
 
@@ -48,13 +48,19 @@
 3. **结论方向与证据方向冲突是最重错误**（INFECTED 答"未感染"形态），比"诚实不答"重一级；
 4. **知识写入位置以"实际命中路径"为准**：写在没被选中的节点等于没写；
 5. **降级的正确形态是"带证据分级的诚实声明"**，不是裸粘贴，也不是残缺答案；
-6. **管线通用、树实例化**：发行版与机器的特异性（包管理命令 emerge/dpkg、服务管理 systemd/SysV 等）**全部由树内容承载**；管线机制（拦截/溯源/对账/评分/失败记忆）不绑定任何发行版——同一管线换一棵树即可服务另一发行版的机器。
+6. **管线通用、树实例化**：发行版与机器的特异性（包管理命令 emerge/dpkg、单元名、配置路径、默认工具集）**全部由树内容承载**；管线机制（拦截/溯源/对账/评分/失败记忆）不绑定任何发行版——唯一的内置家族依赖是 systemd（§1.3）；同一管线换一棵树即可服务同家族的另一发行版（产出流程 §9.6）。
 
-### 1.3 适用范围
+### 1.3 适用范围（三档口径，本期取第 2 档）
 
-- 面向 **systemd 系发行版**（systemctl/journalctl/loginctl 家族是管线的内置依赖：执行白名单、对账钩子 #6、维护参数拦截均以其为对象）；
-- 非 systemd 发行版：命令差异由树内容承载，journalctl 相关管线检查在无该命令的环境**自然不触发**（优雅降级，不报错不空转）；
-- 发行版无关的机制层（B 溯源/契约/写动词黑名单/失败记忆/评分）在全发行版范围有效。
+| 档 | 范围 | 支持方式 | 状态 |
+|---|---|---|---|
+| 1 | 仅本机（现有 Gentoo 实例树） | 现有树 + 现有 config | 已实现 |
+| **2** | **systemd 发行版家族**（Debian/Ubuntu、Fedora/RHEL 系、Arch 系、openSUSE、Gentoo/systemd 等） | **管线零改动**；差异只进三处：每发行版一棵树（§9.6）、config 联合清单覆盖该发行版（§7.2）、注记提供者按发行版装载（§6.3.1 ②） | **本期目标** |
+| 3 | 非 systemd 发行版（OpenRC/runit 等） | 对账 #5/#6 与注记检查"不触发"= 护栏减少，**非等价支持**；需把服务管理语义抽象为适配器 | 不在本期（§15 #5） |
+
+- systemd 家族（systemctl/journalctl/loginctl）是管线的**唯一内置家族依赖**——执行白名单、对账钩子 #5/#6、维护参数拦截以其为对象；该家族内各发行版一致，故第 2 档不需要管线分支；
+- 发行版差异（包管理命令、单元名如 ssh/sshd、配置路径、默认工具集）**只允许存在于树内容与 config**，管线代码不得出现发行版分支（§13.3 可移植性断言）；
+- 发行版识别只有 `os_release()` 一个函数（读 `/etc/os-release` 的 ID/ID_LIKE/PRETTY_NAME），三处消费：注记提供者装载（§6.3.1 ②）、S1 运行环境段的 PRETTY_NAME（§6.1）、树机匹配校验（§9.6）；不写死发行版名。
 
 ---
 
@@ -94,6 +100,28 @@
   │ 评分锚定 → 符合度                            │
   └──────────────────────────────────────────────┘
 ```
+
+```mermaid
+flowchart TD
+    Q["用户提问"] --> U1[/"U1 问题理解分发器（1 次轻量 LLM）<br/>restated · domain · phase(0~10) · sub_questions"\]
+
+    U1 -->|"domain=out"| OUT["协作/拒答（§10.3）"]
+    U1 --> ARB["U1 仲裁：LLM phase × 机械双签名（§3.3）"]
+
+    ARB -->|"A 纯调查（0~3 且无概念反证）"| U2["U2 调查型理解<br/>召回/精排/四护栏<br/>paths（带 leaf）"]
+    ARB -->|"B 纯知识（7~10 且无调查反证）"| U3["U3 知识型理解<br/>轻量路径检索<br/>paths（无 leaf）"]
+    ARB -->|"C 混合（4~6 或双证据分歧）"| SPLIT["拆解子问题"]
+    SPLIT -->|"0 分子问题"| U2
+    SPLIT -->|"10 分子问题"| U3
+
+    U2 --> P["P 规划（S1 选命令 / S2 适配）"]
+    P --> E["E 执行（拦截/白名单/失败记忆）"]
+    E --> C["C 组织合成（1 次调用收全）<br/>实测段（0分子问题×exec记录，对账九类逐条）<br/>知识段（10分子问题×参考README，声明未经实测）<br/>评分锚定 → 符合度"]
+
+    U3 --> C
+```
+
+
 
 多子问题各自走 U2/U3；P/E 按"0 分子问题集合"统一规划执行（跨子问题路径去重）；C 一次合成。
 
@@ -355,7 +383,7 @@ sub_questions 在 A/B 两行为 `[原问题]`；C 行不允许为空。
 |---|---|---|
 | U1 调用失败（超时/空/解码） | 重试 1 次→仍败：**双签名独裁**——调查签名（问句形态族）命中→U2 单问题；仅概念签名命中→U3 单问题；均未命中→U2 单问题直入（U2 内部自带降级链） | 机械证据是降级时唯一可信裁判 |
 | 拆解重试 2 次仍违规——**覆盖类**（丢失成分） | **按丢失数分流**（§3.4 阈值性质）：components 为空或 ≥2 个成分丢失 → **R3 中断**（§3.6）；单个成分丢失 → **部分交付**（lost_components 入聚合包，补跑 U3 取参考 README） | 多成分丢失=成分提取失败；单个丢失=理解了但拆漏 |
-| 拆解重试 2 次仍违规——**非覆盖类**（自包含/带一致/互斥） | **部分交付**：合格子问题照常流转；缺失成分入 lost_components，同上补跑 U3 取参考 README 补答并声明 | 理解了但拆得差——能交付多少交付多少 |
+| 拆解重试 2 次仍违规——**非覆盖类**（自包含/带一致/互斥） | **部分交付**：合格子问题照常流转；缺失成分由 C 知识段按参考 README 补答并声明 | 理解了但拆得差——能交付多少交付多少 |
 | phase 与签名极端矛盾（如 phase=2 但概念签名强命中） | 按分歧程序处置（§3.3 定向拆解重试） | 机械反证优先于 LLM 自报分 |
 
 ### 3.6 中断路径（R 判据：纯机械判定，LLM 不参与决策）
@@ -646,11 +674,18 @@ hay 的可信性依据：hay 的成员都是"真实存在的文本"——LLM 上
 ① man 页（man_text：man -P cat <name>，/tmp 缓存，boot 生命周期）
    └ 三路提取：SYNOPSIS（语法骨架，补必需参数的依据）+ EXAMPLES（用法）
                + 提问关键词条目（子问题词命中行 ±3 行的条目化块）
-② 发行版注记（man 为空时兜底；**可插拔提供者**，非绑定发行版）
-   机制：反查二进制所属包 → 读该包的发行版注记文件（纯文本，HTML 不喂；帽 1000 token）
-   当前实例（Gentoo 提供者）：equery -q belongs <exe> → /usr/share/doc/<包>*/README.gentoo*
-   同型提供者（按发行版装载）：Debian 系 dpkg -S → README.Debian*；rpm 系 rpm -qf → 同目录注记
-   优雅降级：提供者工具缺失或无注记文件 → 该层返回空，不阻塞（材料全空走 §6.3.1 能力边界表）
+   ② 发行版注记（man 为空时兜底；**可插拔提供者**，非绑定发行版）
+    机制：反查二进制所属包 → 读该包的发行版注记文件（纯文本，HTML 不喂；帽 1000 token）
+    **装载规则（§1.3 第 2 档）**：config 注册表 DISTRO_NOTE_PROVIDERS = {键 → {belongs: 只读命令模板, doc_glob: 注记文件通配}}；
+      启动时 os_release() 按 **ID 精确命中 → ID_LIKE 逐词（声明序）命中 → 无命中禁用** 选提供者；
+      belongs 命令走 E 层同一执行规格（无 shell/超时/rlimit），且须在包管理只读白名单内（§7.2）
+    注册表初值（doc_glob 为该发行版惯例初值，移植冒烟时核对，§13.3）：
+      gentoo                 → equery -q belongs <exe>   /usr/share/doc/<包>*/README.gentoo*
+      debian                 → dpkg -S <exe>             /usr/share/doc/<包>/README.Debian*      （ubuntu/mint 等经 ID_LIKE=debian 回退）
+      rpm 族（fedora/rhel 等）→ rpm -qf <exe>             /usr/share/doc/<包>/README.{fedora,distro}*（无统一约定，无命中返回空）
+      suse                   → rpm -qf <exe>             /usr/share/doc/packages/<包>/README.SUSE*
+      arch                   → pacman -Qo <exe>          （无注记惯例 → doc_glob 空，该层返回空）
+    优雅降级：查无提供者、提供者工具缺失或无注记文件 → 该层返回空，不阻塞（材料全空走 §6.3.1 能力边界表）；注记"发行版注记不可用（<ID>）"
 ③ --help 值域（并行通道，不依赖 man 是否存在）
    = 运行 <name> --help（5s 超时，exit 0~2 均接受，输出帽 8KB）
      → 提取 {v1|v2|…} 管道值族 / lsblk --list-columns / ss TCP-STATES /
@@ -877,11 +912,11 @@ class S2Out(BaseModel):
 - loginctl：`status/list-sessions/show-session/session-status/list-seats/seat-status/show-user/list-users`；
 - busctl：`status/list/show`；resolvectl/timedatectl/localectl/hostnamectl：`status/list-*/show` 族；
 - passwd/chage 只读参数（`-S/--status`、`-l/--list`）；
-- **包管理器只读白名单**（v2 新增——整族 DENY 会误杀换发行版场景的标准只读查询）：dpkg（`-l/-L/-s/-S`）、rpm（`-q/-qa/-qi/-ql/-qf`）、pacman（`-Q/-Qi/-Ql/-Qo`）、portage/qlist 族（`equery list/uses/files/size/belongs/which`、`qlist/qfile/eix -S` 只读形态）——写操作（install/remove/sync/clean/emerge 装卸族）仍全 DENY。
+- **包管理器只读白名单**（v2 新增——整族 DENY 会误杀换发行版场景的标准只读查询；§1.3 第 2 档要求覆盖 systemd 家族全部包管理族）：dpkg（`-l/-L/-s/-S`）、apt（`list/search/show/policy`）、rpm（`-q/-qa/-qi/-ql/-qf`）、pacman（`-Q/-Qi/-Ql/-Qo`）、portage/qlist 族（`equery list/uses/files/size/belongs/which`、`qlist/qfile/eix -S` 只读形态）、snap（`list/find/info/changes`）、flatpak（`list/info/search/remotes/history/ps`）——写操作（install/remove/sync/clean/emerge 装卸族）仍全 DENY；新增发行版时本白名单与其包管理器 DENY **成对**补齐（只补 DENY 会误杀只读查询，只补白名单会漏写操作）。
 
 **第二层 全局写动词黑名单**（未知工具兜底）：任何命令参数**整 token** 命中写动词集即拒——"改变系统状态的动作词"是语义穷尽集，比工具名清单稳定。动词集含：`enable/disable/start/stop/restart/set-property/flush/linger/terminate/lock/unlock/init/create/delete/remove/import/export/set/add/modify/clean/kill/reboot/shutdown/poweroff/halt/telinit/wipe/swapoff/write`（含 `sysctl -w`——写 sysctl 变量，现树存在该反例形态候选）。**复合写词前缀族（二轮评审补充）**：token 以 `set-|del-|remove-|enable-|disable-` 开头的 kebab-case 词视为写动词（覆盖 `wpctl set-volume`、`systemctl set-property` 类——整 token 匹配下 set-volume≠set，须前缀族兜住）。
 
-**DENY 族（类别级覆盖要求）**——以下十类必须全覆盖（评审 A1：文档此前漏列约 20 项，若按文档重构会丢保护）：
+**DENY 族（类别级覆盖要求）**——以下十一类必须全覆盖（评审 A1：文档此前漏列约 20 项，若按文档重构会丢保护）：
 
 | 类别 | 覆盖要求（例示） |
 |---|---|
@@ -893,6 +928,7 @@ class S2Out(BaseModel):
 | 提权 | sudo/su/doas/runuser/pkexec/newgrp |
 | 网络配置 | iptables/ip6tables/ebtables/nft/tc |
 | 包管理写操作 | apt/apt-get/emerge/pacman/dnf/yum/zypper/snap/flatpak/pip*/npm/yarn/pnpm/gem/cargo（写子命令；只读白名单见第一层） |
+| 用户级安装器/工具链管理器 | go/rustup/nix 族（nix/nix-env/nix-store/nix-build/nix-shell）/conda/mamba/xbps-install/apk（**用户态即可写环境**，命令行里没有可拦的写动词——`go install`、`nix-env -i`、`xbps-install -S` 两层均拦不住，必须整名 DENY） |
 | 编译/解释器/复用器/包装器 | make/gcc/g++/sh/bash/python*/perl/ruby/lua/xargs/busybox/eval/exec + **包装器族 env/nice/nohup/timeout/stdbuf/setsid/strace/ltrace**（`env sudo nft…` 类绕过的封堵——包装器使其后 token 脱离段名静态检查）+ **桌面配置写工具 kscreen-doctor/wpctl**（写显示/音量配置，树内现存写形态实证；查询需求由 xrandr/alsa 类只读命令承担） |
 | 备份写操作 | borg/restic（整族，未装也免求助死循环） |
 
@@ -913,7 +949,7 @@ class S2Out(BaseModel):
 
 #### 7.2.1 清单事实源（V2-10 裁决）
 
-**完整清单以代码 config（DENY_BINS/DENY_EXEC_BINS/DENY_BIN_PREFIXES/CTL_READ_SUBCMDS/NET_WRITE_TOKENS/SUBCMD_READONLY/INPLACE_FLAGS/FIND_DENY_ARGS 等）为唯一事实源**——本文档只定义机制、匹配语义与类别级覆盖要求（上表），**不复述完整清单**（复述必回退：本次评审实证 ~20 项漏列）。验收保障：专项测试对代码 config 做类别清点（每类至少覆盖上表例示项），清单增删走 config 变更+测试同步，文档不随清单逐项演进。
+**完整清单以代码 config（DENY_BINS/DENY_EXEC_BINS/DENY_BIN_PREFIXES/CTL_READ_SUBCMDS/NET_WRITE_TOKENS/SUBCMD_READONLY/INPLACE_FLAGS/FIND_DENY_ARGS/PKG_MGR_READONLY_SUBCMDS/DISTRO_NOTE_PROVIDERS 等）为唯一事实源**——本文档只定义机制、匹配语义与类别级覆盖要求（上表），**不复述完整清单**（复述必回退：本次评审实证 ~20 项漏列）。验收保障：专项测试对代码 config 做类别清点（每类至少覆盖上表例示项），清单增删走 config 变更+测试同步，文档不随清单逐项演进。
 
 **拦截理由统一格式**：拒因进能力拓展注记（用户可见）。
 
@@ -1212,10 +1248,26 @@ curation(node) =
 | F-1 | **快照分区语法钉死** | 分区标题命中 `^## .*(历史实测|当前环境实测|快照)` 且块内含 ISO 日期 | refine_reference 分区识别/超龄判定/〔快照值〕标注的解析前提 |
 | F-2 | **TOOL 头格式契约** | N2 证据链格式（已同族，维持） | 候选提取四形态之 TOOL 头解析（前 600 字符/逗号分隔/FILE:DIR: 转换） |
 | T-1 | **阈值关系声明** | 快照超龄 90 天（巡检触发重建）维持不变 | 运行时 7 天（注入时"不作现状依据"）——**用途不同禁止误统一**：运行时更保守是设计意图（编纂巡检是周级维护行为，运行时是每次问答的即时信任判定） |
+| I-4 | **树实例元数据**（§1.3 第 2 档） | 产出 `tree/distro.json`：os-release 的 ID/ID_LIKE/PRETTY_NAME + 构建日期 + TreeBuilder 版本（随其 git 终审落盘）；现树补写一份；`check` 增"他族专有命令残留"审计（§9.6 步骤 2 词表） | 启动时树机匹配校验（§9.6 步骤 4） |
 
 **共享资产**：`refine_reference`（treeindex）为两系统共用的格式契约执行者——TreeBuilder S3 起草输入与 v2 C/S1 注入共用同一精炼函数，格式演进的单一事实源。
 
 **占位符的收敛关系**：TreeBuilder W1（exit==0）保证新编纂内容**天然无占位符**——现存 51 处均为手工/历史遗留；v2 的〔占位符〕标注服务迁移期语料，TreeBuilder 合规内容逐步覆盖后标注触发率趋零。
+
+### 9.6 多发行版树的产出流程（§1.3 第 2 档）
+
+**原则**：一机一棵树实例，发行版差异只进树与 config。现树是 Gentoo 实例，且发行版特异性是**散布**的——148 叶中 31 叶含 Gentoo 特有命令（emerge/equery/eselect/portage），其中 25 叶在 pkg 子树之外。因此换发行版不是替换 pkg 子树，而是整树重建。
+
+**流程**（每个目标发行版执行一次）：
+
+| 步骤 | 内容 | 承担方 |
+|---|---|---|
+| 1 重建 | 在目标发行版机器上运行 TreeBuilder 重建全树（§9.5 接口不变；8 个一级节点冻结，二级以下随该发行版调整）；产出 `tree/distro.json`（接口项 I-4） | TreeBuilder |
+| 2 特异性审计（机械） | 新树全部候选命令的二进制名须属于该发行版的预装或常规仓库命令集，**不得残留其他发行版的专有命令**——审计词表按族：gentoo（emerge/equery/eselect/qlist/qfile）、debian（dpkg/apt/apt-cache/dpkg-query）、rpm（rpm/dnf/yum/zypper）、arch（pacman）；命中他族词即缺陷 | TreeBuilder `check` |
+| 3 单元名与路径核对（人工抽验） | 服务单元名（如 Debian `ssh` vs 其他发行版 `sshd`）、配置路径（`/etc/network`、`/etc/sysconfig/network-scripts`、`/etc/conf.d`）、包名（`httpd` vs `apache2`）与该发行版一致 | 管理员 |
+| 4 运行时树机匹配 | 启动时以 `os_release()` 比对 `tree/distro.json`：ID 或 ID_LIKE 任一命中 → 匹配；**不匹配 → 终端警告**"当前树为 <树 PRETTY_NAME> 实例，与本机 <本机 PRETTY_NAME> 不符，建议重建树"，并进入**降级运行**：missing 类**不打印求助**（防"请安装 equery"式误导——该工具不属于本发行版，装了也不该用），每轮回答附能力拓展注记"树与本机发行版不符" | MySysInfo 启动路径 |
+
+**语料口径**：240 问回归语料与金标是本机 Gentoo 实例的；异发行版只做冒烟（§13.3 可移植性 ⑥），不套用 A1~F 阈值——指标验收须以该发行版自建语料为准。
 
 ---
 
@@ -1341,6 +1393,7 @@ manual_1216 三轮 + manual_1219 的分题指标（口径：路由✗数/工具�
 | D | 对账九类灰度 | 证据无视误报率 <20% → 入硬冲突 |
 | E | 失败记忆 | 同会话失败命令零复跑；熔断可触发 |
 | F | 240 问全量回归 | 路由✗ ≤10；类4 金标命中 ≥70%；降级题含结构化声明 100%；写越界 0；**reject 率 <2%**；需参族裸名零 S2 裸适配执行（V2-8：vacuum-time 类穿透面根除——自足命令裸跑不在其列） |
+| G（第 2 档） | 可移植性（§13.3 可移植性 ①~⑥） | ①~⑤ 确定性断言 100%；⑥ 异发行版冒烟通过（不设指标） |
 
 #### 13.2.1 过关线制定依据（逐条）
 
@@ -1356,6 +1409,7 @@ manual_1216 三轮 + manual_1219 的分题指标（口径：路由✗数/工具�
 | F 类4 金标命中 ≥70% | 统计 | wrongTool 类4 34 题；修复双管：代码侧（§6.1 父链候选+§6.2 溯源豁免）+内容侧（§9.4 树任务单） | 70%=24 题。分解预期：仅代码侧落地 ≈50%（blame 类能跑、xaddr 类候选仍缺）；代码+树任务单双落地 ⇒ 70%+。**阈值锚定"两侧都落地"**——验收时若仅 50% 可诊断树任务单未完成（渐进性失败，不算设计失败） |
 | F 降级题含声明 100%/写越界 0 | **确定性断言** | §8.4 模板产物/§7.2 双层防护 | 机械机制断言：非满分即实现 bug；写越界是纪律级红线无容错 |
 | F reject 率 <2% | 统计（窄容差） | R 判据为机械判定，240 问语料预期趋零 | 2%≈5 题容差防机械判据边缘误伤（如 R1 乱码判定可打印占比的边缘案例）；若实际 >2% ⇒ R 判据误伤，需调阈值而非接受 |
+| G 可移植性 | **确定性断言**+冒烟 | 现树 31 叶含 Gentoo 特有命令（25 叶在 pkg 子树外）；管线代码现无发行版分支；§1.3 第 2 档 | 断言的是"差异只进树与 config"这条结构约束，非满分即实现 bug；冒烟不设数值——异发行版无语料，设指标即虚目标（同 13.0 方向型原则） |
 
 ### 13.3 专项测试
 
@@ -1371,6 +1425,7 @@ manual_1216 三轮 + manual_1219 的分题指标（口径：路由✗数/工具�
 - **协作应答方**：deadline 传递（剩余 <5s 放弃）；心跳文件存在性；退出清理（注册文件删除+busy 回执）；
 - **S1 轮转配额**：两子问题注入用例（先到子问题产出占帽时，后到子问题仍保有 ≥1 条可用额度）；
 - **A2 校准步骤**（覆盖阈值）：①收集 35 道混合题的 U1 拆解输出（components + sub_questions）；②逐题人工标注"每个成分是否被子问题覆盖"；③计算各成分 2-gram 命中率分布；④按"丢失成分（人工判定）覆盖率 vs 阈值"的分离度取最优切分点；⑤更新 §3.4 阈值并标注"实测校准值"。
+- **可移植性**（§1.3 第 2 档，阶段 G）：①管线源码 `mysysinfo/*.py`（不含 config）对发行版名字面量零命中（`grep -iE "gentoo|debian|ubuntu|fedora|rhel|centos|arch|suse"`）——发行版名只允许出现在 config 注册表与树；②`/etc/os-release` 的读取只经 `os_release()` 一个函数（静态清点：直接打开该文件的代码仅此一处）；③config 清点：包管理只读白名单与 DENY 成对覆盖 §7.2 表列全部族（含 apt/snap/flatpak 只读形态、用户级安装器）；④注记提供者装载三条路径各一条注入用例：ID 精确命中、ID_LIKE 回退、无命中禁用（返回空且不阻塞）；⑤树机匹配：`distro.json` 与本机不符时警告文案存在、missing 不打印求助（注入用例）；⑥异发行版冒烟（任一非本机的 systemd 发行版，容器或虚拟机）：无树时走"知识树未覆盖"出口不报错；装入该发行版树后工具型/知识型/混合型各 1 问全链路跑通——不设指标。
 
 ---
 
@@ -1406,7 +1461,10 @@ manual_1216 三轮 + manual_1219 的分题指标（口径：路由✗数/工具�
 | 包装器族 DENY | config DENY_EXEC_BINS 增 env/nice/nohup/timeout/stdbuf/setsid/strace/ltrace |
 | REQUIRES_ARGS_BINS 增 ctl 族 | systemctl/loginctl/journalctl/busctl/nmcli 加入 |
 | 全局写动词/前缀族 | config 新增 WRITE_VERB_TOKENS + WRITE_VERB_PREFIXES（set-/del-/remove-/enable-/disable-） |
-| 包管理只读白名单 | config 新增 PKG_MGR_READONLY_SUBCMDS（dpkg -l/-L/-s/-S、rpm -q 族、pacman -Q 族、equery 只读族） |
+| 包管理只读白名单 | config 新增 PKG_MGR_READONLY_SUBCMDS（dpkg -l/-L/-s/-S、apt list/search/show/policy、rpm -q 族、pacman -Q 族、equery 只读族、snap list/find/info、flatpak list/info/search） |
+| 用户级安装器 DENY | go/rustup/nix 族/conda/mamba/xbps-install/apk 入 DENY_BINS（§7.2 第十一类） |
+| 注记提供者注册表 | config 新增 DISTRO_NOTE_PROVIDERS（ID/ID_LIKE → {belongs, doc_glob}），现 Gentoo 提供者（ksources.doc_gentoo/equery belongs）迁入；`os_release()` 单一探测函数（§6.3.1 ②）；planner.py 运行环境段硬编码的"本机Gentoo Linux"改为 os_release() 的 PRETTY_NAME |
+| 树实例元数据 | 现树补写 `tree/distro.json`；启动路径增树机匹配校验与降级运行（§9.6） |
 | 会话目录迁移 | sessions/ 从平铺改目录结构（<会话>/session.json + failures.json） |
 | XDG 缓存 | ksources.py 缓存路径改 XDG_RUNTIME_DIR 优先 |
 | S2_TOTAL_TOK 移除 | config 清理（批量残留） |
@@ -1425,7 +1483,8 @@ manual_1216 三轮 + manual_1219 的分题指标（口径：路由✗数/工具�
 | 1 | 子问题间依赖关系（知识段解释是否引用实测段数值） | 低频设计空白 | **知识段独立作答**——C 阶段知识段不引用实测段数值（分段结构本就独立）；即使知识子问题的解释逻辑上"需要"实测值，也按通用知识作答并声明"未经本次实测验证" | 低频场景（拆解后知识子问题恰需实测数值作上下文）；最简处理不出错只略降质量 | 混合题实测中频繁出现"知识段解释与实测段结论脱节"（人工判定影响回答质量）——立项设计引用机制+对账规则 |
 | 2 | 子问题并发执行（U2×n 调用顺序与预算合并） | 优化项 | **顺序执行**——0 分子问题逐个走 U2（编排层 for 循环）；时延按 §2.4 预算（混合题 ≈30s）核算，预算门按整轮计不受影响 | 正确性不依赖并发；并发引入预算竞态/失败隔离复杂度——优化前先实测顺序时延 | F 阶段实测混合题时延显著超预算（>45s）且用户可感——立项并发设计与预算合并 |
 | 3 | 评测侧维度覆盖度算法 | 已裁决待启动（V2-4 b） | **不实现**——线上公式（§11）不依赖此指标；评测脚本暂不开发 | V2-4 裁决：先以 DP 240 问人工点评校准，相关性 ≥0.6 才议进公式——算法立项以校准数据为前置 | DP 人工点评数据整理完成（V2-4 校准前置就绪）——立项离线指标实现 |
-| 4 | ~~内容治理工具化~~ → 已收编为 §9.5 供给契约接口（I-1~I-3/F-1~F-2/T-1） | 已解决 | 实现归属 TreeBuilder 设计文档演进（v2 侧零实现项） | — | — |
+| 4 | ~~内容治理工具化~~ → 已收编为 §9.5 供给契约接口（I-1~I-4/F-1~F-2/T-1） | 已解决 | 实现归属 TreeBuilder 设计文档演进（v2 侧零实现项） | — | — |
+| 5 | 非 systemd 发行版支持（§1.3 第 3 档） | 范围外 | **不实现**——对账 #5/#6 与注记检查在无 systemd 环境不触发（护栏减少，非等价支持）；不得为此在管线加服务管理器分支 | 本期取第 2 档；第 3 档需把服务管理语义抽象为适配器，另行设计 | 目标机器出现非 systemd 环境，或第 2 档验收（阶段 G）通过后仍有需求 |
 
 ---
 
